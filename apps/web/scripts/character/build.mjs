@@ -68,7 +68,7 @@ const linear = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) 
 const materials = Object.fromEntries(
   Object.entries(MATERIALS).map(([name, [hex, rough]]) => [
     name,
-    document.createMaterial(name).setBaseColorFactor([...linear(hex), 1]).setMetallicFactor(0).setRoughnessFactor(rough),
+    document.createMaterial(name).setBaseColorFactor([...linear(hex), 1]).setMetallicFactor(0).setRoughnessFactor(rough).setDoubleSided(name === 'shirt'),
   ]),
 );
 const buffer = root.listBuffers()[0];

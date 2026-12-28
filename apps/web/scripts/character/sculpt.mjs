@@ -45,7 +45,8 @@ export const parts = (joint) => [
       ];
       const wrist = j('Hand');
       return [
-        limb(`${side}Arm`, at([0.27, 1.438, -0.05]), j('ForeArm'), 0.044, 0.04),
+        // From just inside the hem: from the eyes the sleeve is cut open, and an arm running on up would show through.
+        limb(`${side}Arm`, at([0.325, 1.438, -0.05]), j('ForeArm'), 0.044, 0.04),
         limb(`${side}ForeArm`, j('ForeArm'), at([0.52, 1.436, -0.05]), 0.04, 0.044),
         limb(`${side}ForeArm`, at([0.52, 1.436, -0.05]), wrist, 0.044, 0.029, [1, 0.94, 1]),
         // The palm, flat, and the heel of the thumb.
