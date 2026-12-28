@@ -6,10 +6,10 @@ export const MAX_SEATS = SEAT_NAMES.length;
 /** The most rooms kept at once. Past it, new rooms are refused rather than the server run out of memory. */
 export const MAX_ROOMS = 500;
 
-/** A room's code, as it appears in a join link: short, and safe in a URL. */
 /** A player's key, as it may arrive: something only their browser would know, of a sensible length. */
 export const isPlayerKey = (key: string): boolean => /^[A-Za-z0-9-]{16,64}$/.test(key);
 
+/** A room's code, as it appears in a join link: short, and safe in a URL. */
 export const isRoomCode = (code: string): boolean => /^[a-z0-9-]{3,32}$/.test(code);
 
 /** How many seats a new room has: what was asked for, kept within what a match can be. */
@@ -36,7 +36,11 @@ export const KEEP_EMPTY = 60_000;
  */
 export const createRoomRegistry = (nextSeed: () => number, keepEmpty = KEEP_EMPTY) => {
   const rooms = new Map<string, RoomHost>();
-  const forgetting = new Set<NodeJS.Timeout>();
+  const forgetting = new Map<string, NodeJS.Timeout>();
+  const keep = (code: string) => {
+    clearTimeout(forgetting.get(code));
+    forgetting.delete(code);
+  };
   return {
     count: () => rooms.size,
     /** The room with this code, made with `seats` seats if nobody has opened it yet; null when the server is full. */
@@ -51,13 +55,15 @@ export const createRoomRegistry = (nextSeed: () => number, keepEmpty = KEEP_EMPT
     /** Forgets the room if it is empty and stays so. Call after every disconnect. */
     tidy: (code: string) => {
       if (rooms.get(code)?.size() !== 0) return;
-      const timer = setTimeout(() => {
-        forgetting.delete(timer);
+      // Counted from the last time it emptied, not the first.
+      keep(code);
+      const forget = () => {
+        forgetting.delete(code);
         if (rooms.get(code)?.size() === 0) rooms.delete(code);
-      }, keepEmpty);
-      forgetting.add(timer);
+      };
+      forgetting.set(code, setTimeout(forget, keepEmpty));
     },
     /** Stops every timer; the rooms go with the process. */
-    close: () => forgetting.forEach(clearTimeout),
+    close: () => forgetting.forEach((timer) => clearTimeout(timer)),
   };
 };
