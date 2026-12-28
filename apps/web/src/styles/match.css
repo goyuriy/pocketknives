@@ -158,6 +158,11 @@
   font-size: 68px;
 }
 
+/* In the practice yard the knives sit where the callout would land. */
+.callout:has(~ .practice) {
+  top: 38%;
+}
+
 @keyframes callout-in {
   from {
     opacity: 0;

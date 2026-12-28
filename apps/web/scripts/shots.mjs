@@ -1,5 +1,5 @@
 /**
- * Screenshots of the running game from every debug camera, for debugging by
+ * Screenshots of the practice yard from every debug camera, for debugging by
  * looking.
  *
  *   pnpm --filter @pocketknives/web preview      # in one terminal
@@ -64,6 +64,7 @@ for (const view of views) {
   });
   page.on('pageerror', (error) => errors.push(`${view}: ${error.message}`));
   const address = new URL(url);
+  if (!address.searchParams.has('room')) address.searchParams.set('play', 'practice');
   address.searchParams.set('camera', view);
   await page.goto(address.toString());
   // The character loads after the first frame.
@@ -86,7 +87,7 @@ for (const view of views) {
   }
   if (options.throw) {
     await page.evaluate((draw) => {
-      window.pocketknives.throw({ aim: 0, pitch: 0.35, draw, drift: 0 });
+      window.pocketknives.throw({ aim: 0, pitch: -0.75, draw, drift: 0, whip: 0.5 });
     }, Number(options.throw));
     await page.waitForTimeout(Number(options.wait ?? 1200));
   }
