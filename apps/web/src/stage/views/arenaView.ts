@@ -1,34 +1,45 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { FieldOutline, PlayerId, Vec2 } from '@pocketknives/core';
 import { colorOf } from '../../ui/theme.js';
-import { flatPolygon, merge, ribbon } from '../math/meshData.js';
+import { flatPolygon, merge, ribbon, sod, type MeshData } from '../math/meshData.js';
 import { mixHex } from '../math/color.js';
+import type { Claim, LiftedClaim } from '../math/claimLift.js';
 import type { LinePiece } from '../math/reachLine.js';
 import { meshFromData } from './meshFromData.js';
-import { paint } from './materials.js';
+import { paint, repaint } from './materials.js';
+import { CHALK_TILE, chalkTexture, EARTH_TILE, earthTexture } from './textures.js';
 
-const SURROUND_COLOR = '#2a2119';
-const DIRT_COLOR = '#453425';
-/** How much dirt shows through a player's colour — more once they are out. */
-const DIRT_SHOWING = { alive: 0.3, out: 0.75 };
+const EARTH = '#a07a55';
+const CHALK = '#fbf3e2';
+/** How much earth shows through a player's colour — nearly all of it once they are out. */
+const EARTH_SHOWING = { alive: 0.2, out: 0.82 };
+/** How much of the holder's colour is in the chalk round their ground. */
+const CHALK_TINT = 0.22;
 
 /** Heights are in game units and tiny — this is chalk on dirt, not terrain. */
-const DIRT = 0.006;
 const TERRITORY = 0.012;
+const REACH = 0.02;
+const RIM = 0.024;
 const BORDER = 0.03;
 const CUT = 0.045;
-const REACH = 0.02;
-/** How wide the chalk line at the edge of the thrower's reach is. */
-const REACH_WIDTH = 0.12;
+const [BORDER_WIDTH, RIM_WIDTH, REACH_WIDTH, CUT_WIDTH] = [0.1, 0.16, 0.09, 0.13];
+/** How thick a piece of ground is when it comes up. */
+const SOD_DEPTH = 0.22;
+
+/** The colour of ground `playerId` holds. */
+const groundColor = (playerId: PlayerId, alive: boolean): string =>
+  mixHex(colorOf(playerId), EARTH, alive ? EARTH_SHOWING.alive : EARTH_SHOWING.out);
 
 export type ArenaView = {
   /** Redraws who holds what. Cheap to call every frame: it only rebuilds when `fields` is a new value. */
   readonly showFields: (fields: readonly FieldOutline[], alive: readonly PlayerId[]) => void;
   /** The line the blade laid down, grown to `progress` (0–1) from its middle. Null hides it. */
   readonly showCut: (cut: readonly [Vec2, Vec2] | null, progress: number) => void;
+  /** Ground on its way from one player to another, up out of the circle. Null once it is back in. */
+  readonly showClaim: (claim: Claim | null, lifted: LiftedClaim | null) => void;
   /**
    * Chalks the edge of how far the thrower can reach from their ground — a
    * line round their border, in their colour. Cheap to call every frame: it
@@ -36,6 +47,17 @@ export type ArenaView = {
    */
   readonly showReach: (line: readonly LinePiece[] | null, color: string) => void;
   readonly dispose: () => void;
+};
+
+/** A mesh swapped for another, or for nothing, whenever what it shows changes. */
+const slot = () => {
+  let shown: Mesh | null = null;
+  const show = (next: Mesh | null) => {
+    shown?.material?.dispose();
+    shown?.dispose();
+    shown = next;
+  };
+  return { show, clear: () => show(null) };
 };
 
 /**
@@ -47,24 +69,30 @@ export type ArenaView = {
  * frontiers, so the opening wedge lines vanish once one player holds both sides.
  */
 export const createArenaView = (scene: Scene, playfield: TransformNode, radius: number): ArenaView => {
-  const surround = CreateDisc('surround', { radius: radius * 1.35, tessellation: 96 }, scene);
-  surround.parent = playfield;
-  surround.material = paint(scene, 'surround', SURROUND_COLOR);
-  surround.receiveShadows = true;
+  const soil = (name: string, hex: string): StandardMaterial => {
+    const material = paint(scene, name, hex);
+    material.diffuseTexture = earthTexture(scene);
+    return material;
+  };
+  const chalk = (name: string, hex: string, data: MeshData): Mesh => {
+    const material = paint(scene, name, hex);
+    material.opacityTexture = chalkTexture(scene);
+    const mesh = meshFromData(scene, name, data, material, playfield, { tile: CHALK_TILE });
+    mesh.receiveShadows = true;
+    return mesh;
+  };
 
-  const dirt = CreateDisc('dirt', { radius, tessellation: 180 }, scene);
-  dirt.parent = playfield;
-  dirt.position.z = DIRT;
-  dirt.material = paint(scene, 'dirt', DIRT_COLOR);
-  dirt.receiveShadows = true;
+  const around = 120;
+  const onRim = (i: number): Vec2 => [Math.cos((i / around) * Math.PI * 2) * radius, Math.sin((i / around) * Math.PI * 2) * radius];
+  const rim = chalk('rim', CHALK, merge(Array.from({ length: around }, (_, i) => ribbon(onRim(i), onRim(i + 1), RIM_WIDTH, RIM))));
 
   let shownFields: readonly FieldOutline[] | null = null;
   let shownAlive: readonly PlayerId[] | null = null;
   let fieldMeshes: Mesh[] = [];
-  let cutMesh: Mesh | null = null;
   let shownCut: string | null = null;
-  let reachMesh: Mesh | null = null;
   let shownReach: readonly LinePiece[] | null = null;
+  const [cutLine, reachLine] = [slot(), slot()];
+  let lifted: { readonly claim: Claim; readonly node: TransformNode; readonly top: StandardMaterial; readonly meshes: readonly Mesh[] } | null = null;
 
   const clearFields = () => {
     fieldMeshes.forEach((mesh) => {
@@ -81,28 +109,17 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
     clearFields();
 
     fields.forEach((field, index) => {
-      const color = colorOf(field.ownerId);
       const ground = meshFromData(
         scene,
         `field-${index}`,
         merge(field.rings.map((ring) => flatPolygon(ring, TERRITORY))),
-        paint(
-          scene,
-          `field-${index}`,
-          mixHex(color, DIRT_COLOR, alive.includes(field.ownerId) ? DIRT_SHOWING.alive : DIRT_SHOWING.out),
-        ),
+        soil(`field-${index}`, groundColor(field.ownerId, alive.includes(field.ownerId))),
         playfield,
+        { tile: EARTH_TILE },
       );
       ground.receiveShadows = true;
-
-      const border = meshFromData(
-        scene,
-        `border-${index}`,
-        merge(field.segments.map(([a, b]) => ribbon(a, b, 0.075, BORDER))),
-        paint(scene, `border-${index}`, color, { unlit: true }),
-        playfield,
-      );
-      fieldMeshes.push(ground, border);
+      const border = merge(field.segments.map(([a, b]) => ribbon(a, b, BORDER_WIDTH, BORDER)));
+      fieldMeshes.push(ground, chalk(`border-${index}`, mixHex(CHALK, colorOf(field.ownerId), CHALK_TINT), border));
     });
   };
 
@@ -110,10 +127,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
     const key = cut ? `${cut.flat().join(',')}@${progress.toFixed(3)}` : null;
     if (key === shownCut) return;
     shownCut = key;
-    cutMesh?.material?.dispose();
-    cutMesh?.dispose();
-    cutMesh = null;
-    if (!cut || progress <= 0) return;
+    if (!cut || progress <= 0) return cutLine.clear();
 
     // Grows outward from the middle, the way a crack runs from where it started.
     const [from, to] = cut;
@@ -122,42 +136,56 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
       middle[0] + (end[0] - middle[0]) * progress,
       middle[1] + (end[1] - middle[1]) * progress,
     ];
-    cutMesh = meshFromData(
-      scene,
-      'cut',
-      ribbon(reach(from), reach(to), 0.11, CUT),
-      paint(scene, 'cut', '#fff6e0', { unlit: true }),
-      playfield,
+    cutLine.show(
+      meshFromData(scene, 'cut', ribbon(reach(from), reach(to), CUT_WIDTH, CUT), paint(scene, 'cut', '#fffaf0', { unlit: true }), playfield),
     );
+  };
+
+  const dropClaim = () => {
+    lifted?.meshes.forEach((mesh) => {
+      mesh.material?.dispose();
+      mesh.dispose();
+    });
+    lifted?.node.dispose();
+    lifted = null;
+  };
+
+  const showClaim = (claim: Claim | null, at: LiftedClaim | null) => {
+    if (!claim || !at) return dropClaim();
+    if (lifted?.claim !== claim) {
+      dropClaim();
+      const node = new TransformNode('claim', scene);
+      node.parent = playfield;
+      const blocks = claim.rings.map((ring) => sod(ring, TERRITORY, SOD_DEPTH));
+      const top = soil('claim-top', colorOf(claim.from));
+      const meshes = [
+        meshFromData(scene, 'claim-top', merge(blocks.map((block) => block.top)), top, node, { tile: EARTH_TILE }),
+        meshFromData(scene, 'claim-sides', merge(blocks.map((block) => block.sides)), paint(scene, 'claim-sides', '#6f4f36'), node),
+      ];
+      lifted = { claim, node, top, meshes };
+    }
+    lifted.node.position.z = at.height;
+    repaint(lifted.top, mixHex(groundColor(claim.from, true), mixHex(colorOf(claim.to), '#ffffff', 0.12), at.turned));
   };
 
   const showReach = (line: readonly LinePiece[] | null, color: string) => {
     if (line === shownReach) return;
     shownReach = line;
-    reachMesh?.material?.dispose();
-    reachMesh?.dispose();
-    reachMesh = null;
-    if (!line || line.length === 0) return;
-    reachMesh = meshFromData(
-      scene,
-      'reach',
-      merge(line.map(([from, to]) => ribbon(from, to, REACH_WIDTH, REACH))),
-      paint(scene, 'reach', mixHex(color, '#fff6e0', 0.35), { unlit: true }),
-      playfield,
-    );
+    if (!line || line.length === 0) return reachLine.clear();
+    reachLine.show(chalk('reach', mixHex(color, CHALK, 0.5), merge(line.map(([from, to]) => ribbon(from, to, REACH_WIDTH, REACH)))));
   };
 
   return {
     showFields,
     showCut,
+    showClaim,
     showReach,
     dispose: () => {
       clearFields();
-      cutMesh?.dispose();
-      reachMesh?.material?.dispose();
-      reachMesh?.dispose();
-      surround.dispose(false, true);
-      dirt.dispose(false, true);
+      dropClaim();
+      cutLine.clear();
+      reachLine.clear();
+      rim.dispose(false, true);
     },
   };
 };

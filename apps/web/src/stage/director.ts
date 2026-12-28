@@ -10,6 +10,7 @@ import { createArenaSystem } from './systems/arenaSystem.js';
 import { createCameraSystem } from './systems/cameraSystem.js';
 import { createKnivesSystem } from './systems/knivesSystem.js';
 import { createThrowerSystem } from './systems/throwerSystem.js';
+import { createYardSystem } from './systems/yardSystem.js';
 
 export type Director = { readonly dispose: () => void };
 
@@ -48,6 +49,7 @@ export const createDirector = (stage: Stage, { read, hand, walk, turn, stance, s
   const { scene, playfield, shadows, engine } = stage;
   const first = read();
 
+  const yard = createYardSystem(stage);
   const arena = createArenaSystem(scene, playfield, first.arenaRadius);
   const knives = createKnivesSystem(scene, playfield, shadows, sound);
   const thrower = createThrowerSystem(stage, first.config.flight.gravity, { hand, walk, turn, stance });
@@ -70,7 +72,7 @@ export const createDirector = (stage: Stage, { read, hand, walk, turn, stance, s
   return {
     dispose: () => {
       scene.onBeforeRenderObservable.remove(observer);
-      [arena, knives, thrower, camera].forEach((system) => system.dispose());
+      [yard, arena, knives, thrower, camera].forEach((system) => system.dispose());
     },
   };
 };

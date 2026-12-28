@@ -36,7 +36,7 @@ export const createCameraRig = (scene: Scene): CameraRig => {
   // Driven by the director alone; keyboard and mouse must not nudge it.
   camera.inputs.clear();
   camera.minZ = 0.05;
-  camera.maxZ = 200;
+  camera.maxZ = 420;
   scene.activeCamera = camera;
 
   let placed = false;

@@ -15,7 +15,8 @@ import { PhysicsShapeType } from '@babylonjs/core/Physics/v2/IPhysicsEnginePlugi
 // half of physics and the node-level half are separate imports; both are needed.
 import '@babylonjs/core/Physics/joinedPhysicsEngineComponent';
 import '@babylonjs/core/Physics/v2/physicsEngineComponent';
-import { PLAYFIELD_TILT } from '../math/coords.js';
+import { PLAYFIELD_TILT, toWorld } from '../math/coords.js';
+import { HAZE, TO_SUN } from '../math/yard/sky.js';
 import { layerScene } from '../views/layers.js';
 import { SetMissingSideEffectWarningsEnabled } from '@babylonjs/core/Misc/devTools';
 
@@ -23,9 +24,9 @@ import { SetMissingSideEffectWarningsEnabled } from '@babylonjs/core/Misc/devToo
 // development, make it say so.
 if (import.meta.env.DEV) SetMissingSideEffectWarningsEnabled(true);
 
-const BACKDROP = Color3.FromHexString('#12100d');
+const BACKDROP = Color3.FromHexString(HAZE);
 /** Half the width of the square the sun casts shadows over — the arena and the throwers around it. */
-const SHADOW_REACH = 18;
+const SHADOW_REACH = 19;
 
 /**
  * Everything the views draw into.
@@ -91,18 +92,22 @@ export const createStage = (canvas: HTMLCanvasElement, options: StageOptions): S
   scene.clearColor = Color4.FromColor3(BACKDROP, 1);
   scene.fogMode = Scene.FOGMODE_LINEAR;
   scene.fogColor = BACKDROP;
-  scene.fogStart = 34;
-  scene.fogEnd = 68;
+  scene.fogStart = 30;
+  scene.fogEnd = 210;
 
+  // Evening: a cool sky over a warm ground, and one low gold sun doing the work.
   const sky = new HemisphericLight('sky', new Vector3(0, 1, 0), scene);
-  sky.intensity = 0.55;
-  sky.diffuse = Color3.FromHexString('#cfd8e6');
-  sky.groundColor = Color3.FromHexString('#2a2119');
+  sky.intensity = 0.8;
+  sky.diffuse = Color3.FromHexString('#cfdcec');
+  sky.groundColor = Color3.FromHexString('#8d7058');
   sky.specular = Color3.Black();
 
-  const sun = new DirectionalLight('sun', new Vector3(-9, -18, -11).normalize(), scene);
-  sun.position = new Vector3(9, 18, 11).scale(1.4);
-  sun.intensity = 0.9;
+  const toSun = new Vector3(...toWorld(TO_SUN));
+  const sun = new DirectionalLight('sun', toSun.scale(-1), scene);
+  sun.position = toSun.scale(40);
+  sun.diffuse = Color3.FromHexString('#ffe2b4');
+  sun.specular = Color3.FromHexString('#ffe9c8');
+  sun.intensity = 0.98;
   /*
    * A fixed shadow box over the whole arena. Left to fit itself, the sun sizes
    * its box to the shadow casters — here just an arm and a knife — and ground
@@ -115,11 +120,14 @@ export const createStage = (canvas: HTMLCanvasElement, options: StageOptions): S
   sun.orthoTop = SHADOW_REACH;
   sun.orthoBottom = -SHADOW_REACH;
   sun.shadowMinZ = 1;
-  sun.shadowMaxZ = 80;
+  sun.shadowMaxZ = 85;
 
-  const shadows = new ShadowGenerator(1024, sun);
+  const shadows = new ShadowGenerator(2048, sun);
   shadows.usePercentageCloserFiltering = true;
-  shadows.bias = 0.002;
+  shadows.bias = 0.0016;
+  shadows.normalBias = 0.012;
+  // Shade is never black under an open sky.
+  shadows.setDarkness(0.12);
 
   const playfield = new TransformNode('playfield', scene);
   playfield.rotation.x = PLAYFIELD_TILT;

@@ -111,3 +111,20 @@ export const slab = (outline: readonly Vec2[], thickness: number): MeshData => {
 
   return merge(faces);
 };
+
+/** A flat-topped block of ground: a convex outline at `z`, with sides going `depth` down from it. */
+export const sod = (ring: Ring, z: number, depth: number): { readonly top: MeshData; readonly sides: MeshData } => ({
+  top: flatPolygon(ring, z),
+  sides: merge(
+    ring.map(([ax, ay], i): MeshData => {
+      const [bx, by] = ring[(i + 1) % ring.length]!;
+      const length = Math.hypot(bx - ax, by - ay) || 1;
+      const out: Vec3 = [(by - ay) / length, -(bx - ax) / length, 0];
+      return {
+        positions: [ax, ay, z, bx, by, z, bx, by, z - depth, ax, ay, z - depth],
+        normals: [...out, ...out, ...out, ...out],
+        indices: [0, 1, 2, 0, 2, 3],
+      };
+    }),
+  ),
+});
