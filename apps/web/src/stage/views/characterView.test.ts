@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 
 
 // The very file the game ships, handed to the loader as data.
-const glb = readFileSync(new URL('../../../public/characters/xbot.glb', import.meta.url));
+const glb = readFileSync(new URL('../../../public/characters/yardkid.glb', import.meta.url));
 const source = `data:model/gltf-binary;base64,${glb.toString('base64')}`;
 
 const loadCharacter = async () => {

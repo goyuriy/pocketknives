@@ -1,9 +1,7 @@
 import type { Scene } from '@babylonjs/core/scene';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Quaternion } from '@babylonjs/core/Maths/math.vector';
 import type { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { KnifeSpec } from '@pocketknives/core';
 import {
   axisAngle,
@@ -13,15 +11,20 @@ import {
   PLAYFIELD_TILT,
   toWorld,
 } from '../math/coords.js';
-import { knifeShape } from '../math/knifeShape.js';
+import { knifeShape, type Finish } from '../math/knifeShape.js';
 import type { Placement } from '../math/knifePlacement.js';
-import { slab } from '../math/meshData.js';
 import { meshFromData } from './meshFromData.js';
-import { paint, repaint } from './materials.js';
+import { metal, paint, repaint } from './materials.js';
 
-const STEEL = { bright: '#e4e8ec', dull: '#7d8590' };
-const WOOD = { bright: '#5a3d2b', dull: '#3a2b22' };
-const BRASS = { bright: '#a08a5c', dull: '#5d5446' };
+/** Each finish as it is, and as it looks on a knife that does not count. `polish` is for metal; the rest is paint. */
+const FINISHES: Readonly<Record<Finish, { bright: string; dull: string; polish?: number; shine?: number }>> = {
+  steel: { bright: '#dfe3e8', dull: '#8a8d92', polish: 0.72 },
+  edge: { bright: '#ffffff', dull: '#a0a2a6', polish: 0.95 },
+  brass: { bright: '#d9a75a', dull: '#7a6a4e', polish: 0.6 },
+  wood: { bright: '#8a5632', dull: '#54412f', shine: 0.16 },
+  dark: { bright: '#2a2320', dull: '#2b2826', shine: 0.12 },
+  cord: { bright: '#3d4a45', dull: '#383b39', shine: 0.03 },
+};
 
 export type KnifeModel = {
   readonly root: TransformNode;
@@ -33,8 +36,8 @@ export type KnifeModel = {
 /**
  * A knife, built from its spec around its balance point, nose along local `+x`.
  *
- * Flat slabs rather than anything rounder: the whole throw is read by watching
- * the knife turn, and a slab looks unmistakably different edge-on and flat-on.
+ * Crisp facets on the blade rather than anything rounder: the whole throw is
+ * read by watching the knife turn, and a flat of steel flashes as it comes round.
  */
 export const createKnifeModel = (
   scene: Scene,
@@ -44,19 +47,15 @@ export const createKnifeModel = (
 ): KnifeModel => {
   const root = new TransformNode(name, scene);
   root.rotationQuaternion = Quaternion.Identity();
-  const shape = knifeShape(spec);
 
-  const parts: { mesh: Mesh; material: StandardMaterial; colors: { bright: string; dull: string } }[] = [];
-  const addPart = (part: string, outline: typeof shape.blade, colors: typeof STEEL, shine: number) => {
-    const material = paint(scene, `${name}-${part}`, colors.bright, { shine });
-    const mesh = meshFromData(scene, `${name}-${part}`, slab(outline.outline, outline.thickness), material, root);
+  const parts = knifeShape(spec).map(({ name: part, finish, mesh: data }) => {
+    const { bright, dull, polish, shine } = FINISHES[finish];
+    const label = `${name}-${part}`;
+    const material = polish === undefined ? paint(scene, label, bright, { shine: shine ?? 0 }) : metal(scene, label, bright, polish);
+    const mesh = meshFromData(scene, label, data, material, root);
     shadows.addShadowCaster(mesh);
-    parts.push({ mesh, material, colors });
-  };
-
-  addPart('blade', shape.blade, STEEL, 0.8);
-  addPart('handle', shape.handle, WOOD, 0.05);
-  if (shape.guard) addPart('guard', shape.guard, BRASS, 0.5);
+    return { mesh, material, colors: { bright, dull } };
+  });
 
   let dimmedNow = false;
   return {

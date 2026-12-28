@@ -4,9 +4,9 @@ import {
   type Flight,
   type KnifeSpec,
   type PlayerId,
+  type RecordedOutcome,
   type StickVerdict,
   type ThrowIntent,
-  type ThrowOutcome,
   type ThrowRecord,
 } from '@pocketknives/core';
 
@@ -23,7 +23,7 @@ export type Attempt = {
   readonly playerId: PlayerId;
   readonly flight: Flight;
   readonly verdict: StickVerdict;
-  readonly outcome: ThrowOutcome | null;
+  readonly outcome: RecordedOutcome | null;
   readonly seed: number;
   readonly intent: ThrowIntent;
   readonly knife: KnifeSpec;

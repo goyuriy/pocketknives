@@ -15,24 +15,25 @@ import type { Vec2, Vec3 } from '@pocketknives/core';
 import type { BodyPose } from '../math/bodyPose.js';
 import { bladeDirection, toWorld } from '../math/coords.js';
 import { mixHex } from '../math/color.js';
+import { lookOf, wears, type Look } from '../math/looks.js';
 import { locomotion, type ClipSpeeds } from '../math/locomotion.js';
-import { armsFirst, isArmBoneName, isArmJointBoneName } from '../math/armsOnly.js';
+import { armsFirst, isArmBoneName } from '../math/armsOnly.js';
 import { drawOnTop } from './layers.js';
 import type { Limb } from '../math/twoBoneIk.js';
 import { reachArm, type ArmBones } from './boneAim.js';
 import { closeOnHandle, HAND_SCALE, measureHand, type HandShape } from './handGrip.js';
 
-/** The character shipped with the game: Mixamo's X Bot, with Mixamo's idle, walk and run. */
-export const CHARACTER_URL = `${import.meta.env.BASE_URL}characters/xbot.glb`;
+/** The character shipped with the game: a yard kid of our own, on Mixamo's skeleton with Mixamo's idle, walk and run. */
+export const CHARACTER_URL = `${import.meta.env.BASE_URL}characters/yardkid.glb`;
 
 /**
- * Mixamo characters are made in metres, as the game is; X Bot is 1.8 m, and
+ * The skeleton is made in metres, as the game is; it stands 1.8 m, and
  * this brings it to the thrower's 1.75, eyes where the camera's are.
  */
 const SCALE = 0.97;
 
 /**
- * The ground speed each of X Bot's clips was made for, measured off the clips
+ * The ground speed each of the rig's clips was made for, measured off the clips
  * themselves (how fast a planted foot slides back in the in-place walk and
  * run: 1.66 and 3.62 m/s), at the scale shown. Another character's clips need
  * measuring again.
@@ -51,6 +52,8 @@ export type CharacterFrame = {
   readonly hands: 1 | 2;
   /** The player's colour, for the character's body. */
   readonly color: string;
+  /** Their hair, hat and skin; the first seat's when left out. */
+  readonly look?: Look;
   readonly visible: boolean;
   /**
    * Seen from its own eyes. Only the arms are drawn then, as in any
@@ -86,7 +89,8 @@ type Rig = {
   readonly throwingHand: HandShape;
   readonly otherHand: HandShape;
   readonly head: TransformNode;
-  readonly tinted: readonly { material: PBRMaterial; share: number }[];
+  /** The materials the game repaints for whoever is playing, by the part they cover. */
+  readonly paints: ReadonlyMap<string, PBRMaterial>;
   /** Draws the whole character, or its arms alone — see `splitOffArms`. */
   readonly showBody: (body: boolean) => void;
 };
@@ -116,7 +120,7 @@ export const createCharacterView = (
 ): CharacterView => {
   let rig: Rig | null = null;
   let disposed = false;
-  let tint = '';
+  let dressed: { color: string; look: Look } | null = null;
 
   const loaded = load(scene, source)
     .then((loadedRig) => {
@@ -139,11 +143,10 @@ export const createCharacterView = (
       rig.root.setEnabled(frame.visible);
       if (!frame.visible) return null;
 
-      if (frame.color !== tint) {
-        tint = frame.color;
-        for (const { material, share } of rig.tinted) {
-          material.albedoColor = Color3.FromHexString(mixHex(frame.color, '#1c1a18', share));
-        }
+      const look = frame.look ?? lookOf('');
+      if (dressed?.color !== frame.color || dressed.look !== look) {
+        dressed = { color: frame.color, look };
+        dress(rig, frame.color, look);
       }
 
       const blend = locomotion(frame.speed, frame.backwards, CLIPS);
@@ -298,6 +301,19 @@ const holdToo = (rig: Rig, pose: BodyPose, wanted: Vector3, handle: Vector3, acr
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const length = (a: Vec3): number => Math.hypot(a[0], a[1], a[2]);
 
+/** Puts a player's colours and headgear on the character. */
+const dress = ({ paints, meshes }: Rig, color: string, look: Look): void => {
+  const coat = (part: string, hex: string) => {
+    const material = paints.get(part);
+    if (material) material.albedoColor = Color3.FromHexString(hex).toLinearSpace();
+  };
+  coat('shirt', color);
+  coat('cap', mixHex(color, '#201a18', 0.32));
+  coat('skin', look.skin);
+  coat('hair', look.hair);
+  meshes.forEach((mesh) => mesh.setEnabled(wears(look, mesh.name)));
+};
+
 const setWeight = (group: AnimationGroup | null, weight: number, rate: number) => {
   if (!group) return;
   group.weight = weight;
@@ -342,11 +358,11 @@ const load = async (scene: Scene, source: string): Promise<Rig> => {
     group.weight = group === idle ? 1 : 0;
   }
 
-  // Plain-coloured materials take the player's colour; textured ones are left as made.
-  const tinted = container.materials
-    .filter((material): material is PBRMaterial => material.getClassName() === 'PBRMaterial')
-    .filter((material) => !material.albedoTexture)
-    .map((material) => ({ material, share: /joint/i.test(material.name) ? 0.7 : 0.15 }));
+  const paints = new Map(
+    container.materials
+      .filter((material): material is PBRMaterial => material.getClassName() === 'PBRMaterial')
+      .map((material) => [material.name, material]),
+  );
 
   const shadowOnly = shadowOnlyMaterial(scene);
   const bodies = container.meshes.flatMap((mesh) => {
@@ -372,7 +388,7 @@ const load = async (scene: Scene, source: string): Promise<Rig> => {
     throwingHand,
     otherHand,
     head: bone('Head'),
-    tinted,
+    paints,
     showBody,
   };
 };
@@ -410,9 +426,7 @@ const splitOffArms = (mesh: Mesh, shadowOnly: StandardMaterial): ((body: boolean
   const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind);
   if (!mesh.skeleton || mesh.subMeshes?.length !== 1 || !indices || !influences || !weights) return null;
 
-  // X Bot is a mannequin: closed limb pieces, with a ball at every joint.
-  const drawn = /joint/i.test(mesh.material?.name ?? '') ? isArmJointBoneName : isArmBoneName;
-  const armBones = mesh.skeleton.bones.map((bone) => drawn(boneName(bone.name)));
+  const armBones = mesh.skeleton.bones.map((bone) => isArmBoneName(boneName(bone.name)));
   const sorted = armsFirst(indices, influences, weights, (index) => armBones[index] ?? false);
   const own = mesh.material;
   if (!own) return null;
