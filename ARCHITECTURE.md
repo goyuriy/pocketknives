@@ -104,7 +104,9 @@ flowchart TB
 | **Game** | `packages/core/src/game` | The match as data (`GameState`), what can be asked of it (`Command`), what it answers (`GameEvent`), and the one function that moves it on (`applyCommand`). | The rules. |
 | **Room server** | `apps/server` | The carrier: `ws` sockets plugged into the core's `createRoomHost`. Rooms by code; a size cap, a heartbeat. Decides nothing. | The room. |
 | **Room** | `packages/core/src/room` | The authority at a network table, as pure functions: who sits where, who may ask for what (`mayAsk`), and what everyone is told (`joinRoom`, `receive`, `leaveRoom`). The wire protocol, and `parseClientMessage`, which checks everything a client sends. | The game. |
-| **Session** | `apps/web/src/session` | The client's one line to the game: read the state, send commands, hear updates and rejections, which players this screen plays for, others' presence. A local authority (`createLocalSession`) or a room over a `Transport` (`connectNetSession`). | The game, the room's protocol. |
+| **Bots** | `packages/core/src/bot`, `apps/web/src/bots` | The core chooses a throw from the state (`nextIdea`, `betterIdea`, `withUnsteadyHand`), purely. The web decides when a bot thinks, walks and throws (`botPlay`, pure), and `botDriver` sends the command like any player. | The game. |
+| **Progress** | `packages/core/src/progress`, `apps/web/src/profile` | What a match earns and which level that is, worked out from the match; the profile is where one browser keeps it. | The game. |
+| **Session** | `apps/web/src/session` | The client's one line to the game: read the state, send commands, hear updates and rejections, which players this screen plays for, who sits at the table, others' presence. A local authority (`createLocalSession`) or a room over a `Transport` (`connectNetSession`). | The game, the room's protocol. |
 | **Playback** | `apps/web/src/playback` | Pure: a throw event becomes a playback, and the playback and the clock decide which throw (`shownThrow`) and which board (`shownBoard`) are on screen. | The game's types. |
 | **State hooks** | `apps/web/src/state` | React glue: `useGame` reads the session, sends commands, and composes `usePlayback` (the playback's lifecycle) and `usePreferences` (this device's choices). Decides nothing. | Session, playback. |
 | **Stage** | `apps/web/src/stage` | `frameOf` works out a frame's facts; systems pose the views. `math/` is pure and tested; `views/`, `systems/` and `engine/` are the only code that touches Babylon. | Playback, the snapshot. |
@@ -150,6 +152,7 @@ erDiagram
   GameSettings {
     object throw "ThrowConfig, every number a throw obeys"
     boolean passTurns "off only to practise"
+    number rounds "throws each, or null for no limit"
     boolean sandbox "a practice table"
   }
   Board {
@@ -165,6 +168,7 @@ erDiagram
     number standRadius "too thin to stand on, you are out"
     number minSharedBorder
     number reach "how far past your ground you can draw"
+    boolean victimKeepsMore "on in a match"
   }
   ThrowRecord {
     number index
@@ -186,13 +190,13 @@ applyCommand(state, command, { seed }) → { ok: true, state, events } | { ok: f
 ```
 
 - **Commands** are everything anyone can ask for: `throw`, `chooseKnife`,
-  `newMatch`, and at a practice table `configure`, `giveTurn` and `setSkill`.
+  `introduce` (a name and a level), `passTurn`, `newMatch`, and at a practice table `configure`, `giveTurn` and `setSkill`.
   A throw carries the stance and the hand's intent — never an outcome, never a
   seed.
 - **The stamp** is the authority's part: the seed a throw's wobble is drawn
   from. Whoever runs the game draws it, so no player chooses their own luck.
 - **Events** say what happened, for everyone watching: `thrown` (with the board
-  the knife landed on), `turn`, `eliminated`, `won`, `knifeChosen`,
+  the knife landed on), `turn`, `passed`, `introduced`, `eliminated`, `won`, `knifeChosen`,
   `matchStarted`, `configured`, `skillSet`.
 - **Rejections** say why not, and change nothing: `not_your_turn`,
   `off_your_ground`, `not_a_throw`, `knife_locked`, `match_under_way`,
@@ -280,6 +284,10 @@ stateDiagram-v2
 - **The board lags the game on purpose** (`shownBoard`): until the cut has
   drawn, the screen shows the board the knife landed on. Land changing hands
   is the payoff and arrives after the line that caused it.
+- **The game and the playback change in one render.** Both are stores React
+  reads with `useSyncExternalStore`. Kept as ordinary state, the HUD could draw
+  once with the new game and the old playback — "tearing" — and flash the next
+  player's turn before the knife had flown.
 - **No timer decides anything.** One timer re-renders the HUD at the next mark
   (`nextChangeAt`); the answer itself comes from the clock. Drop a frame,
   reload, or join a room mid-throw, and the next frame is simply right.
@@ -310,6 +318,12 @@ flowchart TB
   step(["Physics step, a fixed 1/60 s"]) --> walk["thrower: one step of walking<br/>solid knives block, own ground only"]
 ```
 
+- **Everyone is on screen.** The arena, knives, thrower and camera systems are
+  joined by the yard and the bystanders: one character per player, those not
+  throwing standing on their own ground, or beside the circle once out.
+- **The lobby is a second, smaller stage** (`LobbyStage`, `lobbyDirector`): the
+  same yard and character, and four boards. Over each board lies a real HTML
+  button, placed by `screenBox`, so keyboards and screen readers can choose too.
 - **A system is two functions,** `update(frame, input)` and `dispose()` — no
   base class. Each owns its views; the director is the list of them.
 - **Two clocks.** Real time paces the playback, which is on a schedule. The
@@ -380,6 +394,13 @@ sequenceDiagram
 
 - **Seats** go in turn order; anyone after the last seat watches. The first to
   join hosts, and the table passes on when the host leaves.
+- **A room gathers, then plays** (`phase`: `waiting`, `playing`). While it
+  waits, people introduce themselves, choose knives, and the host seats bots
+  (`seatBot`). `gather` brings everyone back to the table after a match.
+- **A seat is kept by a key.** Each browser tab sends a random key when it joins;
+  the same key coming back gets its seat, its name and its go, even when the
+  room has not yet noticed the old connection die.
+- **The host's browser runs the bots** and may ask for their seats only.
 - **`mayAsk`** comes before the game is asked: a player acts only for their
   own seat (`not_yours`), a watcher for nobody (`not_seated`), and only the
   host starts a match, tunes the sandbox or hands the turn (`host_only`).
@@ -411,10 +432,10 @@ Round it:
 - `createLoopbackRoom` (web) is the same host with a queue where the socket
   would be; the tests play two screens against each other with it.
 
-**Joining is an address.** `?room=<code>` makes the page join that room
-(`useTable`); without it the page is the practice table in this browser. "Play
-with friends" makes a fresh code and goes there; the room bar copies the link
-to send. The room server is looked for beside the page on port 8787 — what a
+**Every screen is an address** (`route.ts`). No query is the lobby,
+`?play=bots`, `?play=pass` and `?play=practice` are the games on one screen,
+and `?room=<code>` joins that room (`useRoom`). The "Friends" board makes a
+fresh code and goes there; the room table has the link to send. The room server is looked for beside the page on port 8787 — what a
 phone on the same Wi-Fi needs — unless `VITE_ROOM_SERVER` names another.
 
 ---
@@ -482,28 +503,27 @@ phone on the same Wi-Fi needs — unless `VITE_ROOM_SERVER` names another.
 ## 10. How the backlog plugs in
 
 - **Link rooms.** Playable (§7): `pnpm rooms` beside the web app, and a link.
-  What is left is what makes it feel like a room: the other players drawn
-  from their presence, taking your seat back after a dropped connection, and
-  the match flow round it (a lobby, a rematch).
-- **Party mode.** Hotseat is a local session with every player on one device —
-  today's sandbox with the practice settings off. Phones as controllers are a
+  What is left is somewhere to run the server.
+- **Party mode.** Pass it round is a local session with every player on one
+  device, and a curtain between goes (`HandOver`). Phones as controllers are a
   network session where each phone sends one player's commands.
-- **Bots.** A bot is a function from `GameState` to a `Command`: choose a
-  stance and an intent, send it. It plays by the same physics because it goes
-  through the same `applyCommand`.
+- **Bots.** Built: a bot is a function from `GameState` to a throw, and plays by
+  the same physics because it goes through the same `applyCommand`. A new level
+  is one line in `SKILLS` (`core/bot/bot.ts`).
 - **Throw replay** and **Clip share.** A `ThrowRecord` holds the launch, the
   seed and the result; the flight is a closed-form arc the client redraws. A
   whole match replays from the first state and its stamped commands.
 - **Daily board.** A `createGame` with a fixed seed and fixed ground, the same
   for everyone; scores compare because the core is deterministic.
-- **Match flow.** Elimination and the winner are already events (`eliminated`,
-  `won`); a rematch is the `newMatch` command.
+- **Match flow.** Built: `matchFor` plans a match, `matchWinner` and
+  `matchSummary` read its result off the state, a rematch is `newMatch` with the
+  order moved on by one.
 - **Grounds, Wind.** Settings in `GameSettings.throw` — soil and air are
   numbers the flight already reads.
 - **Progression** (knives by level, Long hands). Per-player data in
   `PlayerState` (`level`, `knifeId`, `skills`). A skill that bends a rule does
-  it through `rulesFor(state, playerId)`; until experience is kept, the
-  sandbox sets it with the `setSkill` command.
+  it through `rulesFor(state, playerId)`. Experience is kept by the browser
+  (`profile/`), so it is trusted, not checked; accounts would move it.
 
 ---
 
@@ -537,7 +557,9 @@ packages/core/src/                 pure, deterministic; no React, Babylon or bro
   geometry/                        rings, splits, clusters, raycasts — polygon maths
   rules/                           the board, the cut, orphaned ground, standing, turns
   throw/                           the knife: config, swing → launch, flight, sticking
-  game/                            GameState, Command, GameEvent, applyCommand, stance
+  game/                            GameState, Command, GameEvent, applyCommand, stance, the result
+  bot/                             a throw chosen from the state, at three levels
+  progress/                        what a match earns, levels, what levels train
   room/                            the network table: room, protocol, message checks, the host that keeps one
 
 apps/server/src/                   the room server: carries messages, decides nothing
@@ -554,19 +576,30 @@ apps/web/src/
     roomLink.ts                    room codes, the join link, where the server is
     loopback.ts                    a room in memory, for tests
   playback/                        pure: attempts, slow motion, which throw and board are shown
-  state/                           React hooks: useTable, useGame, usePlayback, usePreferences, useComfort
+  route.ts                         which screen the address asks for
+  match/                           pure: what a match on this screen is made of
+  bots/                            when a bot thinks, walks and throws; the driver that sends it
+  profile/                         this browser's player: name, knife, experience
+  state/                           React hooks: useRoute, useRoom, useGame, usePlayback, useBots, useMatchReward…
   input/                           gestures → intents: strokes, look, turning, walking, devices
-  ui/                              the HUD, the knife picker, tuning and comfort panels
-  audio/                           the sound of a knife hitting the ground
+  ui/                              React components
+    lobby/                         the lobby, match setup, the room table
+    match/                         standings, turn, callouts, coach, results, pause
+    practice/                      the practice yard's tools
+    parts/                         shared pieces: sheet, choices, knife rack, level bar
+  styles/                          one stylesheet per part of the UI
+  audio/                           impacts and match cues, synthesised
   stage/
     Stage.tsx                      the canvas; builds the snapshot; mounts the controls
     use*.ts                        controls (pointer, touch, pad) and presence publishing
     snapshot.ts                    the seam: everything the stage reads, and nothing else
     frame.ts                       frameOf — a frame's facts, worked out once
     director.ts                    runs the frame: clocks, then the systems in order
-    systems/                       arena, knives, thrower, camera — update and dispose
+    LobbyStage.tsx, lobbyDirector.ts   the lobby's own small stage
+    systems/                       yard, arena, knives, thrower, bystanders, camera — update and dispose
     views/                         Babylon: the arena, knives, the character, the camera rig
     engine/                        the engine, the scene, Havok physics
     math/                          pure screen maths: poses, IK, springs, shake, the reach line
+      yard/                        the courtyard, as mesh data
   architecture.test.ts             the rules above, checked
 ```

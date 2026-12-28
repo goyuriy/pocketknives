@@ -3,8 +3,9 @@
 What a player unlocks over time, how, and why it is built the way it is.
 Backlog epic: **Progression tree** in [BACKLOG.md](../BACKLOG.md).
 
-Status: 💡 design — nothing here is built yet. The knives it refers to exist
-([knives.ts](../packages/core/src/throw/knives.ts)); grips do not.
+Status: 🔨 character levels, knives by level and Long hands are built
+([level.ts](../packages/core/src/progress/level.ts)). Grips, throws, trials and
+looks are still design.
 
 ---
 
@@ -171,8 +172,8 @@ worth chasing.
 Numbers are starting points for tuning, not final. The percentages are of the
 base reach, so level 5 is +20% altogether.
 
-**How it is built** (in the sandbox now, set by hand from the debug row until
-levels are earned). `RuleSet.reach` stays the base, the same for everyone. A
+**How it is built** (earned with levels; bots get the same reach as the player
+they face, and the workshop in the practice yard sets it by hand). `RuleSet.reach` stays the base, the same for everyone. A
 player's reach is the base times their Long hands factor (`longHandsReach`), and `resolveThrow`
 and the chalked reach line both read the player's own reach. Everyone can see
 that line, so an opponent's longer arms are always visible, never a surprise.

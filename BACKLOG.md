@@ -70,10 +70,12 @@ harder than a needle.
 - 📋 A dark scuff mark left on the ground where a knife bounced.
 - 💡 Hit-stop: freeze the frame for ~60 ms on a big stick.
 
-### Cut reveal — 📋 · E
+### Cut reveal — ✅ first pass · E
 Land changing hands is the payoff and should be felt: the cut tears along the
 ground, the taken piece lifts and flips to the thrower's colour, a score pop
 shows the percentage.
+- ✅ The won ground lifts and settles, and a callout gives the percentage.
+- 📋 The piece flipping over to its new colour.
 
 ### Throw replay — 💡 · A, E
 The best throw of a match (biggest cut, longest stick, elimination) replayed
@@ -96,7 +98,7 @@ left stick on a gamepad.
 - ✅ Comfort settings: impact shake from none to full, field of view 85–130%.
 - ✅ Physics and walking in fixed 1/60 s steps (Babylon's deterministic
   lockstep), the same on every refresh rate.
-- 📋 A sky: looking up shows black.
+- ✅ A sky, and a courtyard round the circle at evening.
 - 📋 In first person, hide the free hand while it hangs at the side — looking
   straight down it shows as a forearm cut off at the elbow.
 - ✅ Turn all the way round without Pointer Lock: Q / E, or hold the cursor at
@@ -133,16 +135,20 @@ instead of always the best move. See RULES.md, *Within reach*.
   game is played at the dirt under your knees.
 - 💡 Make steep throws miss sometimes — today straight down always sticks.
 
-### Match flow — 📋 · E, R
+### Match flow — ✅ first pass · E, R
 A complete match: turn order shown, elimination moment, winner screen,
-one-tap rematch. The sandbox becomes a game.
+one-tap rematch.
+- ✅ Setup (opponents, level, length, knife), rounds or last one standing,
+  standings, callouts, results with experience, rematch, pause menu.
 
-### First three throws — 📋 · A, R
+### First three throws — 🔨 · A, R
 Teach point, draw and push inside the first minute, by playing: throw one
 onto open ground, throw two at a neighbour, throw three takes land. No text
 walls. The biggest lever on day-one retention.
+- ✅ A coach line says the next move until the player has got the hang of it.
+- 📋 The three staged throws themselves.
 
-### Bots — 💡 · E, R
+### Bots — ✅ first pass · E, R
 Opponents for solo play at three levels. A bot is just a choice of intent
 (aim, pitch, draw) plus a drift; the core does the rest, so bots play by the
 same physics as people.
@@ -166,19 +172,21 @@ throws. Makes the angle choice matter even more.
 
 ## Meta — around the match
 
-### Playable lobby — 💡 · A, E
+### Playable lobby — 🔨 · A, E
 The lobby is a knife-throwing yard, not a separate menu: walk around it and
 throw at targets to choose a mode, open a menu or start a match. Each target
 makes its destination clear before the throw, so entering the game keeps the
 same physical language as playing it.
+- ✅ Four boards in the yard; choosing one throws the knife into it.
+- 📋 Aiming that throw yourself, and walking about.
 
-### Knife collection — 📋 · E, R
+### Knife collection — ✅ first pass · E, R
 The five knives exist; make choosing one a moment. A rack to pick from,
 each knife's reach and forgiveness shown as it was measured (see RULES.md).
 Which knives are open, and when, is decided by the knife branch of the
 **Progression tree**.
 
-### Progression tree — 💡 · R, E
+### Progression tree — 🔨 · R, E
 What a player unlocks over time: five branches side by side — **grips**,
 **throws**, **knives**, **skills**, **looks**. Designed in [docs/progression-tree.md](docs/progression-tree.md).
 Rules: knives and grips are sidegrades while the character grows slightly with
@@ -192,7 +200,7 @@ nothing sold changes where a knife lands.
   - Two-handed — heavy knives only; halves the weight penalty on reach.
   - No-spin — the knife barely turns: most reach, flattest flight, least stable.
     The mastery grip.
-- 💡 **Knives** — the five that exist, met in order: Thrower, Kitchen, Cleaver,
+- ✅ **Knives** (all but the Greatsword's trial) — the five that exist, met in order: Thrower, Kitchen, Cleaver,
   Needle; the Greatsword much later (character level 30, then a trial). It is
   in the rack now but locked, since two-handed throwing is parked: see
   **Character & hands**.
@@ -202,9 +210,9 @@ nothing sold changes where a knife lands.
     spin; the knife flips back over itself on its way in.
 - 💡 **Grip mastery** — three ranks per grip, for sticks thrown with it; looks
   only.
-- 💡 **Character level** — experience from sticks, claims and wins fills it;
+- 🔨 **Character level** (experience and levels kept in the browser; no looks yet) — experience from sticks, claims and wins fills it;
   every level buys a look, levels 3, 6, 10, 15 and 20 each give a skill point.
-- 💡 **Skills** — passive, always on, five levels each, raised with skill points:
+- ✅ **Skills** — passive, always on, five levels each, raised with skill points:
   - Long hands (1–5) — reach further from your ground to draw the line. Each
     level adds a little more than the last: +2%, +3%, +4%, +5%, +6% of the base
     reach, so +20% at level 5. The character getting slightly better over time,
@@ -252,8 +260,8 @@ Later: sleeves, gloves, tattoos as cosmetics.
   in 3,000, from rounding their lengths to the millimetre). The Greatsword is
   scaled the same way for now, to 55 cm: its real length waits on two-handed
   throwing.
-- ✅ A rigged character from Mixamo — X Bot, with Mixamo's idle, walk and
-  run — for every camera but the thrower's own eyes. The clips are blended by
+- ✅ A rigged character, the yard kid — our own body, sculpted by a script on
+  X Bot's skeleton, with Mixamo's idle, walk and run — for every camera but the thrower's own eyes. The clips are blended by
   pace and played at the speed the feet are really moving, backwards for
   walking backwards; the arms are turned each frame to reach where the drawn
   arms would, so the knife is in its hand. Loaded after the first frame; the
@@ -278,7 +286,7 @@ Later: sleeves, gloves, tattoos as cosmetics.
 
 ## Social — other people
 
-### Link rooms — 📋 · A, E
+### Link rooms — 🔨 · A, E
 Create a match, send a link, friends join in the browser with no install. The
 core is deterministic, so a small authoritative server checks each throw from
 its intent and seed. The main acquisition loop for a web game.
@@ -300,10 +308,11 @@ its intent and seed. The main acquisition loop for a web game.
 - ✅ A first HUD for a room: which room, who you are, whose go it is, the
   invite link, refusals said plainly; the sandbox's tools stay at the
   practice table. Nobody walks or turns another player's thrower.
-- 📋 The others on screen: a character per remote player, posed from their
+- ✅ The others on screen: a character per remote player, posed from their
   presence, smoothed between updates.
-- 📋 Coming back: a seat kept for a dropped connection, and reconnecting on
-  its own.
+- ✅ A room table before the match: names, knives, bots, length, rematch.
+- ✅ Coming back: a seat kept for a dropped connection, and given back on
+  reconnecting.
 - 📋 Somewhere to run it: the room server deployed, `VITE_ROOM_SERVER` set.
 
 ### Leaderboards — 💡 · R
@@ -317,9 +326,10 @@ handle-first, applause for a big cut. Social pressure is half the yard game.
 One tap exports the **Slow-motion release** and the cut, from a **Throw replay**, as a short video or
 GIF with the game's link. Every share is an ad.
 
-### Party mode — 💡 · A, E
+### Party mode — 🔨 · A, E
 Pass-and-play on one device (today's hotseat, polished) and a shared-screen
 mode where phones are the controllers.
+- ✅ Pass it round: 2 to 4 on one screen, with a hand-over between goes.
 
 ### Friends & rivals — 💡 · R
 Recent opponents, rematch history, a running head-to-head score.
@@ -338,7 +348,6 @@ of a season, a name colour, no power.
 
 ## Next up, in order
 
-1. **Link rooms** — the first way anyone else sees it. The architecture is
-   ready for it (ARCHITECTURE.md, *How the backlog plugs in*).
-2. **Match flow** and **First three throws** — a playable game for a stranger.
+1. **Link rooms** — deploy the room server, so a link works for anyone.
+2. **First three throws** — teach a stranger by playing.
 3. The rest of **Slow-motion release** (impact slow motion, whoosh) — finish the feel of one throw.

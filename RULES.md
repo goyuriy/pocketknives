@@ -25,12 +25,17 @@ One player throws. Then the turn passes — **always**, whether the throw won
 ground or achieved nothing. A miss costs you your go. That is the pressure the
 whole game runs on: there are no retries.
 
-Eliminated players are skipped.
+Eliminated players are skipped. So is a player whose connection dropped:
+the room passes their go on (`passTurn`), and their seat is kept for them.
 
 A throw is only taken from the player whose turn it is, standing on their own
-ground; anything else is turned down and changes nothing. The match is over,
-and takes no more throws, once one player is left standing. (In the sandbox
-the turn can be kept, to practise.)
+ground; anything else is turned down and changes nothing. (In the practice yard
+the turn can be kept.)
+
+A match can be played to a length: so many throws each (`settings.rounds`, 5 or
+8), or with no limit, to the last one standing. The match is over, and takes no
+more throws, once one player is left standing or the last round has been
+played.
 
 > `applyCommand` — [apply.ts](packages/core/src/game/apply.ts), and ARCHITECTURE.md for how commands work
 > `nextLivePlayer`, `winner` — [turn.ts](packages/core/src/rules/turn.ts)
@@ -421,6 +426,14 @@ Size has nothing to do with it. A cut that slices the corner off a neighbour
 hands you that corner — not the larger remainder — even when both halves touch
 you.
 
+**One exception, in a match: the victim keeps the bigger half**
+(`victimKeepsMore`). When both sides of the cut border your ground, "your side"
+says little, and the plain rule could hand over most of a field at once. Without
+this, two-player matches were often decided by the first throw that stuck: two
+half-circles share a long border, so nearly every cut left both halves touching.
+Matches are played with it (`MATCH_RULES`), the practice yard without
+(`DEFAULT_RULES`).
+
 ### 2. It has to connect
 
 That side must share a real stretch of border with ground you already hold. A
@@ -467,9 +480,11 @@ Not "you own nothing". A player whittled down to slivers is out while still
 technically holding ground. This mirrors the yard rule and stops matches from
 dragging on over crumbs.
 
-The last player standing wins the circle.
+The last player standing wins the circle. When the rounds run out first, the
+player holding the most ground wins.
 
 > `isAlive`, `winner` — [turn.ts](packages/core/src/rules/turn.ts)
+> `matchWinner`, `matchSummary` — [result.ts](packages/core/src/game/result.ts)
 
 ## Every way a throw fails
 
@@ -527,6 +542,7 @@ every knife is the size of the real thing (the Thrower is 30 cm).
 | `standRadius` | 0.6 | Smallest circle a player must be able to fit on their land to stay in the game. |
 | `minSharedBorder` | 0.05 | Shortest stretch of border that counts as a real connection. Stops a claim resolving on a single touching corner. |
 | `reach` | 1.5 | Furthest a knife may land from your own ground and still draw a line, metres: an arm and a lean. |
+| `victimKeepsMore` | off; on in a match | When both halves of a cut field touch the thrower, whether the victim keeps the bigger one. |
 
 Everything about the throw lives in one file:
 [config.ts](packages/core/src/throw/config.ts). The sandbox exposes it as live
