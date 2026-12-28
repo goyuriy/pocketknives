@@ -3,7 +3,7 @@ import type { Board, Throw, Vec2 } from '../types.js';
 import { area } from '../geometry/ring.js';
 import { clusterRings, ringsOf } from '../geometry/cluster.js';
 import { createBoard, territoriesOf } from './board.js';
-import { DEFAULT_RULES, longHandsReach, resolveThrow } from './cut.js';
+import { DEFAULT_RULES, longHandsReach, MATCH_RULES, resolveThrow } from './cut.js';
 import { createMatch, isAlive, nextLivePlayer, winner, type Match } from './turn.js';
 import { seededRandom } from '../throw/random.js';
 
@@ -18,8 +18,7 @@ const playTurn = (match: Match, attempt: Throw) => {
   const playerId = match.players[match.turn]!;
   const outcome = resolveThrow(match.board, playerId, attempt, match.rules);
   const board = outcome.kind === 'claimed' ? outcome.board : match.board;
-  const history = [...match.history, { playerId, attempt, outcome }];
-  return { outcome, match: { ...match, board, turn: nextLivePlayer(match, board), history } };
+  return { outcome, match: { ...match, board, turn: nextLivePlayer(match, board) } };
 };
 const players = ['a', 'b'] as const;
 /** For tests about the geometry of a cut, not about how far a player can reach. */
@@ -442,5 +441,31 @@ describe('longHandsReach', () => {
   it('holds levels to the ones there are', () => {
     expect(longHandsReach(5, -2)).toBe(5);
     expect(longHandsReach(5, 9)).toBeCloseTo(6, 9);
+  });
+});
+
+describe('the match rules: the victim keeps the bigger half', () => {
+  const board = createBoard(['a', 'b'], RADIUS);
+  // Straight out over the border, by the rim: both halves of b's ground touch a.
+  const byTheRim: Throw = { point: [8.5, -0.5], direction: [0, 1] };
+
+  it('takes the corner, not all but the corner, when a line across the border leaves both touching', () => {
+    const base = resolveThrow(board, 'a', byTheRim);
+    const match = resolveThrow(board, 'a', byTheRim, MATCH_RULES);
+    if (base.kind !== 'claimed' || match.kind !== 'claimed') throw new Error('expected claims');
+    const half = area(board.arena) / 2;
+    expect(base.gainedArea / half).toBeGreaterThan(0.9);
+    expect(match.gainedArea / half).toBeLessThan(0.1);
+    expect(base.gainedArea + match.gainedArea).toBeCloseTo(half, 6);
+  });
+
+  it('still takes the whole strip up to a line along the border, however little that leaves', () => {
+    const along: Throw = { point: [0, -1.4], direction: [1, 0] };
+    const taken = (rules = DEFAULT_RULES) => {
+      const outcome = resolveThrow(board, 'a', along, rules);
+      return outcome.kind === 'claimed' ? outcome.gainedArea : 0;
+    };
+    expect(taken(MATCH_RULES)).toBeCloseTo(taken(), 9);
+    expect(taken()).toBeGreaterThan(0);
   });
 });

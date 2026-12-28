@@ -13,8 +13,8 @@ export type KnifeChoice = {
    */
   readonly hands: 1 | 2;
   /**
-   * The character level it opens at, for a knife held back until much later
-   * in the game. Absent means it is in the rack from the start.
+   * The character level it opens at (docs/progression-tree.md, *Knives*).
+   * Absent means it is in the rack from the start.
    */
   readonly unlocksAt?: number;
 };
@@ -39,7 +39,7 @@ export const KNIVES: readonly KnifeChoice[] = [
   {
     id: 'kitchen',
     name: 'Kitchen',
-    character: 'Long in the blade and forgiving of a shaky hand. The one to learn on.',
+    character: 'Long in the blade and forgiving of a shaky hand. A steady second knife.',
     spec: {
       bladeLength: 0.173,
       handleLength: 0.14,
@@ -48,6 +48,7 @@ export const KNIVES: readonly KnifeChoice[] = [
       edgeWidth: 0.0093,
     },
     hands: 1,
+    unlocksAt: 2,
   },
   {
     id: 'thrower',
@@ -74,6 +75,7 @@ export const KNIVES: readonly KnifeChoice[] = [
       edgeWidth: 0.0167,
     },
     hands: 1,
+    unlocksAt: 4,
   },
   {
     id: 'needle',
@@ -87,6 +89,7 @@ export const KNIVES: readonly KnifeChoice[] = [
       edgeWidth: 0.004,
     },
     hands: 1,
+    unlocksAt: 6,
   },
   {
     id: 'greatsword',

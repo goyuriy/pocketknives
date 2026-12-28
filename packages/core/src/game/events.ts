@@ -12,6 +12,8 @@ import type { SkillId, ThrowRecord } from './state.js';
 export type GameEvent =
   | { readonly type: 'thrown'; readonly record: ThrowRecord; readonly boardBefore: Board }
   | { readonly type: 'turn'; readonly playerId: PlayerId }
+  | { readonly type: 'passed'; readonly playerId: PlayerId }
+  | { readonly type: 'introduced'; readonly playerId: PlayerId }
   | { readonly type: 'eliminated'; readonly playerId: PlayerId }
   | { readonly type: 'won'; readonly playerId: PlayerId }
   | { readonly type: 'knifeChosen'; readonly playerId: PlayerId; readonly knifeId: string }

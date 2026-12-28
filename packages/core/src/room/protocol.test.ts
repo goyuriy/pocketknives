@@ -26,6 +26,24 @@ describe('parseClientMessage', () => {
     expect(parseClientMessage(padded)).toEqual(throwing);
   });
 
+  it('carries how hard the push was whipped, so an online knife spins as it was thrown', () => {
+    const whipped = { ...throwing, command: { ...throwing.command, intent: { ...throwing.command.intent, whip: 0.9 } } };
+    expect(parseClientMessage(viaJson(whipped))).toEqual(whipped);
+  });
+
+  it('takes what a table asks: names, passed turns, rounds, bots, gathering', () => {
+    const asked = [
+      { type: 'command', id: 1, command: { type: 'introduce', playerId: 'Red', name: 'Olha', level: 3 } },
+      { type: 'command', id: 1, command: { type: 'passTurn', playerId: 'Red' } },
+      { type: 'command', id: 1, command: { type: 'newMatch', players: ['Red', 'Blue'], rounds: 6 } },
+      { type: 'command', id: 1, command: { type: 'newMatch', players: ['Red', 'Blue'], rounds: null } },
+      { type: 'seatBot', id: 2, playerId: 'Gold', level: 'shark' },
+      { type: 'seatBot', id: 2, playerId: 'Gold', level: null },
+      { type: 'gather', id: 3 },
+    ];
+    for (const message of asked) expect(parseClientMessage(viaJson(message))).toEqual(message);
+  });
+
   it('turns away anything malformed, whatever it is', () => {
     const broken: unknown[] = [
       null,
@@ -42,6 +60,9 @@ describe('parseClientMessage', () => {
       { type: 'command', id: 2, command: { type: 'newMatch', players: [] } },
       { type: 'command', id: 2, command: { type: 'newMatch', players: ['Red', 'Red'] } },
       { type: 'command', id: 2, command: { type: 'newMatch', players: Array.from({ length: 9 }, (_, i) => `P${i}`) } },
+      { type: 'command', id: 2, command: { type: 'newMatch', players: ['Red', 'Blue'], rounds: 1.5 } },
+      { type: 'command', id: 2, command: { type: 'newMatch', players: ['Red', 'Blue'], rounds: 1e9 } },
+      { type: 'seatBot', id: 2, playerId: 'Gold', level: 'god' },
       { type: 'command', id: 3, command: { type: 'setSkill', playerId: 'Red', skill: 'flight', level: 1 } },
       { type: 'command', id: 4, command: { type: 'configure', settings: { passTurns: 'no' } } },
       { type: 'command', id: 4, command: { type: 'configure', settings: { throw: { knife: {} } } } },

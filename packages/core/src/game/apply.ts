@@ -5,11 +5,14 @@ import { stickVerdict, throwFromImpact } from '../throw/stick.js';
 import { isThrow, swingLaunch, thrownHeading } from '../throw/swing.js';
 import { resolveThrow } from '../rules/cut.js';
 import { isOnOwnLand } from '../rules/standing.js';
-import { nextLivePlayer, survivors, winner } from '../rules/turn.js';
+import { nextLivePlayer, survivors } from '../rules/turn.js';
 import type { Command, Stamp } from './commands.js';
 import type { GameEvent } from './events.js';
 import { releasePoint } from './stance.js';
-import { createGame, currentPlayer, rulesFor, throwConfigFor, type GameState, type ThrowRecord } from './state.js';
+import { HIGHEST_LEVEL } from '../progress/level.js';
+import { tidyName } from './name.js';
+import { matchWinner } from './result.js';
+import { createGame, currentPlayer, recordedOutcome, rulesFor, throwConfigFor, type GameState, type PlayerState, type ThrowRecord } from './state.js';
 
 /** Why a command was turned down. The state is left exactly as it was. */
 export type Rejection =
@@ -18,9 +21,11 @@ export type Rejection =
   | 'not_a_throw'
   | 'off_your_ground'
   | 'unknown_player'
+  | 'no_name'
   | 'unknown_knife'
   | 'knife_locked'
   | 'match_under_way'
+  | 'too_few_players'
   | 'sandbox_only';
 
 export type Applied =
@@ -58,18 +63,48 @@ export const applyCommand = (state: GameState, command: Command, stamp: Stamp): 
         events: [{ type: 'knifeChosen', playerId: player.id, knifeId: knife.id }],
       };
     }
+    case 'introduce': {
+      const player = state.players[command.playerId];
+      if (!player) return reject('unknown_player');
+      const name = tidyName(command.name);
+      if (!name) return reject('no_name');
+      const level = Math.min(HIGHEST_LEVEL, Math.max(1, Math.floor(command.level)));
+      return {
+        ok: true,
+        state: { ...state, players: { ...state.players, [player.id]: { ...player, name, level } } },
+        events: [{ type: 'introduced', playerId: player.id }],
+      };
+    }
+    case 'passTurn': {
+      if (matchWinner(state)) return reject('match_over');
+      if (!state.players[command.playerId]) return reject('unknown_player');
+      if (currentPlayer(state) !== command.playerId) return reject('not_your_turn');
+      const after = withTurnPassed(state);
+      const won = matchWinner(after);
+      return {
+        ok: true,
+        state: after,
+        events: [
+          { type: 'passed', playerId: command.playerId },
+          won ? { type: 'won', playerId: won } : { type: 'turn', playerId: currentPlayer(after) },
+        ],
+      };
+    }
     case 'newMatch': {
-      const knives = Object.fromEntries(command.players.map((id) => [id, state.players[id]?.knifeId ?? 'thrower']));
-      const skills = Object.fromEntries(command.players.map((id) => [id, state.players[id]?.skills ?? {}]));
+      if (command.players.length < 2) return reject('too_few_players');
+      const kept = <T>(read: (player: PlayerState) => T): Record<PlayerId, T> =>
+        Object.fromEntries(command.players.flatMap((id) => (state.players[id] ? [[id, read(state.players[id]!)]] : [])));
       return {
         ok: true,
         state: createGame({
           players: command.players,
           radius: state.match.board.radius,
           rules: command.rules ?? state.match.rules,
-          settings: state.settings,
-          knives,
-          skills,
+          settings: { ...state.settings, ...(command.rounds === undefined ? {} : { rounds: command.rounds }) },
+          knives: kept((player) => player.knifeId),
+          skills: kept((player) => player.skills),
+          names: kept((player) => player.name),
+          levels: kept((player) => player.level),
         }),
         events: [{ type: 'matchStarted' }],
       };
@@ -113,7 +148,7 @@ export const applyCommand = (state: GameState, command: Command, stamp: Stamp): 
  */
 const applyThrow = (state: GameState, command: Extract<Command, { type: 'throw' }>, seed: number): Applied => {
   const { match } = state;
-  if (winner(match)) return reject('match_over');
+  if (matchWinner(state)) return reject('match_over');
   if (!state.players[command.playerId]) return reject('unknown_player');
   if (currentPlayer(state) !== command.playerId) return reject('not_your_turn');
   const config = throwConfigFor(state, command.playerId);
@@ -128,7 +163,7 @@ const applyThrow = (state: GameState, command: Extract<Command, { type: 'throw' 
   const verdict = stickVerdict(impact, config);
   const attempt = throwFromImpact(impact);
   const outcome = verdict.stuck ? resolveThrow(match.board, command.playerId, attempt, rulesFor(state, command.playerId)) : null;
-  const board = outcome?.kind === 'claimed' ? outcome.board : match.board;
+  const cut = outcome && recordedOutcome(outcome);
 
   const record: ThrowRecord = {
     index: state.throws.length,
@@ -141,18 +176,19 @@ const applyThrow = (state: GameState, command: Extract<Command, { type: 'throw' 
     flight: config.flight,
     impact,
     verdict,
-    outcome,
+    outcome: cut?.recorded ?? null,
   };
   const passing = state.settings.passTurns;
-  const next = {
-    ...match,
-    board,
-    turn: passing ? nextLivePlayer(match, board) : match.turn,
-    history: outcome ? [...match.history, { playerId: command.playerId, attempt, outcome }] : match.history,
-  };
-  const after: GameState = { ...state, match: next, throws: [...state.throws, record] };
+  const thrown: GameState = { ...state, match: { ...match, board: cut?.board ?? match.board }, throws: [...state.throws, record] };
+  const after = passing ? withTurnPassed(thrown) : thrown;
 
   return { ok: true, state: after, events: [{ type: 'thrown', record, boardBefore: match.board }, ...consequences(state, after, passing)] };
+};
+
+/** The turn with the next player who can still stand; coming back round the table starts a new round. */
+const withTurnPassed = (state: GameState): GameState => {
+  const turn = nextLivePlayer(state.match, state.match.board);
+  return { ...state, match: { ...state.match, turn }, round: turn <= state.match.turn ? state.round + 1 : state.round };
 };
 
 /** Who was knocked out, who won, and whose turn it is now. */
@@ -162,7 +198,7 @@ const consequences = (before: GameState, after: GameState, passing: boolean): Ga
   const events: GameEvent[] = [...wasAlive]
     .filter((id) => !alive.has(id))
     .map((playerId: PlayerId) => ({ type: 'eliminated', playerId }));
-  const won = winner(after.match);
+  const won = matchWinner(after);
   if (won) events.push({ type: 'won', playerId: won });
   else if (passing) events.push({ type: 'turn', playerId: currentPlayer(after) });
   return events;

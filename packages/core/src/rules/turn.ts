@@ -1,5 +1,6 @@
-import type { Board, PlayerId, RuleSet, Throw, ThrowOutcome } from '../types.js';
+import type { Board, PlayerId, RuleSet } from '../types.js';
 import { clusterInscribedRadius, clusterRings, ringsOf } from '../geometry/cluster.js';
+import { largestInscribedRadius } from '../geometry/ring.js';
 import { territoriesOf } from './board.js';
 import { DEFAULT_RULES } from './cut.js';
 
@@ -9,13 +10,6 @@ export type Match = {
   /** Index into `players`. Eliminated players are skipped, never removed. */
   readonly turn: number;
   readonly rules: RuleSet;
-  readonly history: readonly TurnRecord[];
-};
-
-export type TurnRecord = {
-  readonly playerId: PlayerId;
-  readonly attempt: Throw;
-  readonly outcome: ThrowOutcome;
 };
 
 /**
@@ -31,11 +25,11 @@ export type TurnRecord = {
  */
 export const isAlive = (board: Board, rules: RuleSet, playerId: PlayerId): boolean => {
   const tolerance = board.radius * 1e-6;
-  const fields = clusterRings(
-    ringsOf(territoriesOf(board, playerId)),
-    rules.minSharedBorder,
-    tolerance,
-  );
+  const rings = ringsOf(territoriesOf(board, playerId));
+  // One roomy piece settles it, and that is nearly always so; only a player
+  // down to strips needs their pieces put together and measured as fields.
+  if (rings.some((ring) => largestInscribedRadius(ring) >= rules.standRadius)) return true;
+  const fields = clusterRings(rings, rules.minSharedBorder, tolerance);
   return fields.some((field) => clusterInscribedRadius(field, tolerance) >= rules.standRadius);
 };
 
@@ -46,7 +40,7 @@ export const createMatch = (
   board: Board,
   players: readonly PlayerId[],
   rules: RuleSet = DEFAULT_RULES,
-): Match => ({ board, players, turn: 0, rules, history: [] });
+): Match => ({ board, players, turn: 0, rules });
 
 /** The next player round from whoever has the turn who can still stand on `board`. */
 export const nextLivePlayer = (match: Match, board: Board): number => {

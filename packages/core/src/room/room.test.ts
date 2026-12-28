@@ -5,7 +5,7 @@ import { DEFAULT_CONFIG } from '../throw/config.js';
 import type { Command } from '../game/commands.js';
 import { createGame, currentPlayer, type GameState } from '../game/state.js';
 import type { ClientMessage } from './protocol.js';
-import { createRoom, joinRoom, leaveRoom, receive, recipients, type Room, type RoomStep } from './room.js';
+import { createRoom, joinRoom, leaveRoom, receive, recipients, seatOf, tableOf, type Room, type RoomStep } from './room.js';
 
 const game = createGame({ players: ['Red', 'Blue'] });
 
@@ -27,17 +27,21 @@ const seated = (...connections: string[]): Room =>
 describe('a room', () => {
   it('seats players in turn order, the first as host, and then lets people watch', () => {
     const first = joinRoom(createRoom(game), 'a');
+    const alone = { phase: 'playing', seats: [{ playerId: 'Red', by: 'person' }], host: 'Red', bots: {} };
     expect(first.out).toEqual([
-      { to: 'one', connection: 'a', message: { type: 'welcome', you: 'Red', host: true, state: game } },
+      { to: 'one', connection: 'a', message: { type: 'welcome', you: 'Red', host: true, state: game, table: alone } },
       { to: 'everyone', except: 'a', message: { type: 'joined', playerId: 'Red' } },
+      { to: 'everyone', except: 'a', message: { type: 'table', table: alone } },
     ]);
+    const both = { ...alone, seats: [...alone.seats, { playerId: 'Blue', by: 'person' }] };
     const second = joinRoom(first.room, 'b');
     expect(second.out).toEqual([
-      { to: 'one', connection: 'b', message: { type: 'welcome', you: 'Blue', host: false, state: game } },
+      { to: 'one', connection: 'b', message: { type: 'welcome', you: 'Blue', host: false, state: game, table: both } },
       { to: 'everyone', except: 'b', message: { type: 'joined', playerId: 'Blue' } },
+      { to: 'everyone', except: 'b', message: { type: 'table', table: both } },
     ]);
     const third = joinRoom(second.room, 'c');
-    expect(third.out).toEqual([{ to: 'one', connection: 'c', message: { type: 'welcome', you: null, host: false, state: game } }]);
+    expect(third.out).toEqual([{ to: 'one', connection: 'c', message: { type: 'welcome', you: null, host: false, state: game, table: both } }]);
   });
 
   it('applies a player’s throw with the room’s seed, and tells everyone', () => {
@@ -78,7 +82,7 @@ describe('a room', () => {
     const room = seated('a', 'b', 'c');
     const gone = leaveRoom(room, 'a');
     expect(gone.room.host).toBe('b');
-    expect(gone.out).toEqual([
+    expect(gone.out.slice(0, 2)).toEqual([
       { to: 'everyone', message: { type: 'left', playerId: 'Red' } },
       { to: 'one', connection: 'b', message: { type: 'host' } },
     ]);
@@ -113,5 +117,68 @@ describe('the game over the wire', () => {
     }
     expect(state.throws).toHaveLength(3);
     expect(JSON.parse(JSON.stringify(state))).toEqual(state);
+  });
+});
+
+describe('a table gathering players', () => {
+  const four = createGame({ players: ['Red', 'Blue', 'Gold', 'Mint'] });
+  const waiting = (...connections: string[]): Room =>
+    connections.reduce((room, connection) => joinRoom(room, connection, `key-${connection}`).room, createRoom(four, 'waiting'));
+  const start = (room: Room, ...players: string[]) => receive(room, 'a', command(1, { type: 'newMatch', players, rounds: 6 }), 1);
+  const reason = (step: RoomStep) => (step.out[0]!.message as { reason?: string }).reason;
+
+  it('takes no throws until the host starts, and starts only with seats someone is in', () => {
+    const room = waiting('a', 'b');
+    expect(reason(receive(room, 'a', command(1, throwFor(four, 'Red')), 1))).toBe('not_started');
+    expect(reason(start(room, 'Red', 'Gold'))).toBe('empty_seat');
+    expect(reason(receive(room, 'b', command(1, { type: 'newMatch', players: ['Red', 'Blue'] }), 1))).toBe('host_only');
+    const started = start(room, 'Red', 'Blue');
+    expect(started.room.phase).toBe('playing');
+    expect(started.room.game.match.players).toEqual(['Red', 'Blue']);
+    expect(started.room.game.settings.rounds).toBe(6);
+    expect(started.out.map((o) => o.message.type)).toEqual(['update', 'table']);
+  });
+
+  it('sits bots down for the host alone, whose screen then plays them', () => {
+    const room = waiting('a', 'b');
+    const seatBot = (from: string, playerId: string) => receive(room, from, { type: 'seatBot', id: 2, playerId, level: 'rookie' }, 1);
+    expect(reason(seatBot('b', 'Gold'))).toBe('host_only');
+    expect(reason(seatBot('a', 'Blue'))).toBe('seat_taken');
+    const withBot = seatBot('a', 'Gold').room;
+    expect(tableOf(withBot).seats).toContainEqual({ playerId: 'Gold', by: 'bot' });
+    // Nobody can join into its seat, and only the host may act for it.
+    expect(seatOf(joinRoom(withBot, 'c').room, 'c')).toBe('Mint');
+    const playing = start(withBot, 'Gold', 'Red').room;
+    expect(reason(receive(playing, 'b', command(1, throwFor(playing.game, 'Gold')), 1))).toBe('not_yours');
+    expect(receive(playing, 'a', command(1, throwFor(playing.game, 'Gold')), 1).room.game.throws).toHaveLength(1);
+    const presence = { stance: { feet: [0, 0] as const, facing: 0 }, aim: 0, pitch: 0, draw: null };
+    expect(receive(playing, 'a', { type: 'presence', presence, as: 'Gold' }, 1).out).toHaveLength(1);
+    expect(receive(playing, 'b', { type: 'presence', presence, as: 'Gold' }, 1).out).toHaveLength(0);
+    expect(receive(playing, 'a', { type: 'presence', presence, as: 'Blue' }, 1).out).toHaveLength(0);
+  });
+
+  it('plays on without a player who drops out, and gives them their seat back', () => {
+    const playing = start(waiting('a', 'b', 'c'), 'Red', 'Blue', 'Gold').room;
+    // Red's turn, and Red goes: it passes on by itself.
+    const gone = leaveRoom(playing, 'a');
+    expect(currentPlayer(gone.room.game)).toBe('Blue');
+    expect(tableOf(gone.room).seats).toContainEqual({ playerId: 'Red', by: 'away' });
+    // A stranger does not get the seat; Red's own browser does, no longer as host.
+    expect(seatOf(joinRoom(gone.room, 'd', 'key-d').room, 'd')).toBeNull();
+    const back = joinRoom(gone.room, 'a2', 'key-a').room;
+    expect(seatOf(back, 'a2')).toBe('Red');
+    expect(back.host).toBe('b');
+  });
+
+  it('gathers everyone back after a match, and seats whoever was watching', () => {
+    const playing = start(waiting('a', 'b'), 'Red', 'Blue').room;
+    const watched = joinRoom(playing, 'c', 'key-c').room;
+    expect(seatOf(watched, 'c')).toBeNull();
+    expect(reason(receive(watched, 'b', { type: 'gather', id: 3 }, 1))).toBe('host_only');
+    const gathered = receive(watched, 'a', { type: 'gather', id: 3 }, 1);
+    expect(gathered.room.phase).toBe('waiting');
+    expect(gathered.room.game.match.players).toEqual(['Red', 'Blue', 'Gold', 'Mint']);
+    expect(seatOf(gathered.room, 'c')).toBe('Gold');
+    expect(gathered.out.at(-1)).toMatchObject({ to: 'one', connection: 'c', message: { type: 'welcome', you: 'Gold' } });
   });
 });

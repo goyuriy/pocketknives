@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { createRoomRegistry, isRoomCode, seatsFor } from './rooms.js';
+import { createRoomRegistry, isPlayerKey, isRoomCode, seatsFor } from './rooms.js';
 
 /** The longest message a player may send, bytes. A throw is a few hundred; a whole tuning a few thousand. */
 const MAX_MESSAGE = 16 * 1024;
@@ -17,13 +17,14 @@ export type RoomServer = {
   readonly close: () => Promise<void>;
 };
 
-/** Which room a request's path names, and how many seats were asked for: `/rooms/<code>?seats=3`. */
-const roomOf = (url: string | undefined): { code: string; seats: number } | null => {
+/** What a request asks for: `/rooms/<code>?seats=3&key=<the player's own>`. */
+const roomOf = (url: string | undefined): { code: string; seats: number; key: string | undefined } | null => {
   const { pathname, searchParams } = new URL(url ?? '/', 'http://room');
   const code = /^\/rooms\/([^/]+)$/.exec(pathname)?.[1];
   if (!code || !isRoomCode(code)) return null;
   const asked = searchParams.get('seats');
-  return { code, seats: seatsFor(asked === null ? null : Number(asked)) };
+  const key = searchParams.get('key');
+  return { code, seats: seatsFor(asked === null ? null : Number(asked)), key: key !== null && isPlayerKey(key) ? key : undefined };
 };
 
 /**
@@ -35,11 +36,13 @@ const roomOf = (url: string | undefined): { code: string; seats: number } | null
  * the room's replies go back down the sockets they are for, and closing the
  * socket leaves. The seeds are drawn here, where no player can reach them.
  *
+ * A player who gives the same `key` again gets back the seat it was given for.
+ *
  * Effectful: listens on `port` (0 for any free one), keeps the rooms, pings.
  */
-export const startRoomServer = (port: number): Promise<RoomServer> =>
+export const startRoomServer = (port: number, options: { readonly keepEmpty?: number } = {}): Promise<RoomServer> =>
   new Promise((resolve) => {
-    const registry = createRoomRegistry(() => randomInt(0, 2 ** 32));
+    const registry = createRoomRegistry(() => randomInt(0, 2 ** 32), options.keepEmpty);
     const http = createServer((_request, response) => {
       response.writeHead(200, { 'content-type': 'text/plain' }).end('Pocket Knives rooms\n');
     });
@@ -63,7 +66,7 @@ export const startRoomServer = (port: number): Promise<RoomServer> =>
         registry.tidy(asked.code);
       });
       socket.on('error', () => socket.terminate());
-      room.connect(id, (wire) => socket.send(wire));
+      room.connect(id, (wire) => socket.send(wire), asked.key);
     });
 
     // The usual WebSocket heartbeat: a connection that did not answer the last ping is dropped.
@@ -85,6 +88,7 @@ export const startRoomServer = (port: number): Promise<RoomServer> =>
         close: () =>
           new Promise((closed) => {
             clearInterval(heartbeat);
+            registry.close();
             for (const socket of sockets.clients) socket.terminate();
             sockets.close(() => http.close(() => closed()));
           }),

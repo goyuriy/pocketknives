@@ -18,8 +18,17 @@ export type Command =
    */
   | { readonly type: 'throw'; readonly playerId: PlayerId; readonly stance: Stance; readonly intent: ThrowIntent }
   | { readonly type: 'chooseKnife'; readonly playerId: PlayerId; readonly knifeId: string }
-  /** A fresh match, same table. */
-  | { readonly type: 'newMatch'; readonly players: readonly PlayerId[]; readonly rules?: RuleSet }
+  /** Who is playing this seat: the name everyone sees, and the character's level, which opens knives. */
+  | { readonly type: 'introduce'; readonly playerId: PlayerId; readonly name: string; readonly level: number }
+  /** Gives the turn up without throwing: a player who has gone, or has nothing to throw at. */
+  | { readonly type: 'passTurn'; readonly playerId: PlayerId }
+  /** A fresh match, same table. The first listed throws first. `rounds` left out keeps the table's own. */
+  | {
+      readonly type: 'newMatch';
+      readonly players: readonly PlayerId[];
+      readonly rules?: RuleSet;
+      readonly rounds?: number | null;
+    }
   // The sandbox only: working on the game rather than playing it.
   | { readonly type: 'configure'; readonly settings: Partial<Omit<GameSettings, 'sandbox'>> }
   | { readonly type: 'giveTurn'; readonly playerId: PlayerId }

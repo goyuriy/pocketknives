@@ -15,7 +15,16 @@ export const DEFAULT_RULES: RuleSet = {
   // still pull the knife out. So you walk to your border and throw into the
   // ground just past it — the yard game's own distance.
   reach: 1.5,
+  victimKeepsMore: false,
 };
+
+/**
+ * The rules a match is played by: the base rules, with the victim keeping the
+ * bigger half of a field cut across. Without it a throw straight over the
+ * border by the rim takes all but a corner of the neighbour, and a match
+ * between two players who know that lasts one throw.
+ */
+export const MATCH_RULES: RuleSet = { ...DEFAULT_RULES, victimKeepsMore: true };
 
 /** Geometric slack, scaled to the arena so the rules read the same at any size. */
 const toleranceFor = (board: Board): number => board.radius * 1e-6;
@@ -140,6 +149,9 @@ export const resolveThrow = (
  *    with ground you already hold, which is what stops a throw across the circle
  *    from paying off.
  *
+ * With `victimKeepsMore` one case is decided before these: when **both** sides
+ * touch your land, you take the smaller.
+ *
  * Returns the side to take, or null when the side facing you is not connected
  * to you.
  */
@@ -166,6 +178,13 @@ const pickClaimableSide = (
     return false;
   };
 
+  // A line across the border leaves both sides touching the thrower: there the
+  // victim keeps the bigger one, when the match is played that way.
+  if (rules.victimKeepsMore && sides.every(connects)) {
+    const [first, second] = sides;
+    return sideArea(first) <= sideArea(second) ? first : second;
+  }
+
   const offset = offsetFromChord(chord);
   const throwerOffset = own.reduce((sum, t) => sum + area(t.ring) * offset(centroid(t.ring)), 0);
 
@@ -176,6 +195,8 @@ const pickClaimableSide = (
   const facing = sides.find((side) => side.side === Math.sign(throwerOffset))!;
   return connects(facing) ? facing : null;
 };
+
+const sideArea = (side: FieldSide): number => side.pieces.reduce((sum, piece) => sum + area(piece.ring), 0);
 
 /**
  * What each level of the Long hands skill adds to a player's reach, as a

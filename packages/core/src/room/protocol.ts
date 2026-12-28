@@ -7,6 +7,7 @@ import type { GameEvent } from '../game/events.js';
 import type { Rejection } from '../game/apply.js';
 import type { Stance } from '../game/stance.js';
 import { SKILL_IDS, type GameSettings, type GameState, type SkillId } from '../game/state.js';
+import { isBotLevel, type BotLevel } from '../bot/bot.js';
 import { isFiniteNumber, isId, isRecord, isVec2, matchesShape } from './shape.js';
 
 /**
@@ -42,13 +43,38 @@ export type RoomRejection =
   /** Asked on behalf of a player the sender does not play for. */
   | 'not_yours'
   /** Only the host runs the table: a new match, the sandbox's settings, the turn. */
-  | 'host_only';
+  | 'host_only'
+  /** The table is still gathering: no match has been started. */
+  | 'not_started'
+  /** A match was asked for with a player nobody is sitting for. */
+  | 'empty_seat'
+  /** Someone is already sitting there. */
+  | 'seat_taken';
+
+/** Who sits in a seat: a person on some screen, a bot the host's screen plays, or a player who dropped out and may be back. */
+export type SeatedBy = 'person' | 'bot' | 'away';
+
+/** The table as everyone sees it: who sits where, who runs it, and whether a match is on. */
+export type TableView = {
+  readonly phase: 'waiting' | 'playing';
+  /** Every seat taken, in seat order. Seats not listed are free. */
+  readonly seats: readonly { readonly playerId: PlayerId; readonly by: SeatedBy }[];
+  /** The seat of whoever runs the table; null when the host is only watching. */
+  readonly host: PlayerId | null;
+  /** The bots sitting in, and how well each plays. */
+  readonly bots: Readonly<Record<PlayerId, BotLevel>>;
+};
 
 /** From a player to the room. */
 export type ClientMessage =
   /** `id` is the sender's own count, so a rejection can say which command it was. */
   | { readonly type: 'command'; readonly id: number; readonly command: Command }
-  | { readonly type: 'presence'; readonly presence: Presence };
+  /** `as` is for the host's screen alone: a bot it is playing for. Everyone else is only ever themselves. */
+  | { readonly type: 'presence'; readonly presence: Presence; readonly as?: PlayerId }
+  /** Host only: sits a bot in a free seat, or sends it away (`level` null). Only while the table is gathering. */
+  | { readonly type: 'seatBot'; readonly id: number; readonly playerId: PlayerId; readonly level: BotLevel | null }
+  /** Host only: ends the match and brings everyone back to the table, to change knives and seats. */
+  | { readonly type: 'gather'; readonly id: number };
 
 /** From the room to a player. */
 export type ServerMessage =
@@ -56,7 +82,9 @@ export type ServerMessage =
    * The first thing a player hears on joining: where the game stands, and
    * which player they are (null to watch, when every seat is taken).
    */
-  | { readonly type: 'welcome'; readonly you: PlayerId | null; readonly host: boolean; readonly state: GameState }
+  | { readonly type: 'welcome'; readonly you: PlayerId | null; readonly host: boolean; readonly state: GameState; readonly table: TableView }
+  /** Someone sat down, left or came back, or a match began or ended. */
+  | { readonly type: 'table'; readonly table: TableView }
   /** The game moved on: everyone hears it, the sender too — that is their answer. */
   | { readonly type: 'update'; readonly state: GameState; readonly events: readonly GameEvent[] }
   /** The sender's command `id` was turned down. Nothing changed. */
@@ -83,8 +111,14 @@ export const parseClientMessage = (data: unknown): ClientMessage | null => {
   }
   if (data.type === 'presence') {
     const presence = parsePresence(data.presence);
-    return presence ? { type: 'presence', presence } : null;
+    if (!presence || (data.as !== undefined && !isId(data.as))) return null;
+    return { type: 'presence', presence, ...(data.as === undefined ? {} : { as: data.as }) };
   }
+  if (data.type === 'seatBot') {
+    const { id, playerId, level } = data;
+    return isFiniteNumber(id) && isId(playerId) && (level === null || isBotLevel(level)) ? { type: 'seatBot', id, playerId, level } : null;
+  }
+  if (data.type === 'gather') return isFiniteNumber(data.id) ? { type: 'gather', id: data.id } : null;
   return null;
 };
 
@@ -100,12 +134,24 @@ export const parseCommand = (data: unknown): Command | null => {
     case 'chooseKnife':
       return isId(data.playerId) && isId(data.knifeId) ? { type: 'chooseKnife', playerId: data.playerId, knifeId: data.knifeId } : null;
     case 'newMatch': {
-      const { players, rules } = data;
+      const { players, rules, rounds } = data;
       if (!Array.isArray(players) || players.length < 1 || players.length > MAX_PLAYERS) return null;
       if (!players.every(isId) || new Set(players).size !== players.length) return null;
-      if (rules === undefined) return { type: 'newMatch', players };
-      return matchesShape(rules, DEFAULT_RULES) ? { type: 'newMatch', players, rules: rules as RuleSet } : null;
+      if (rounds !== undefined && rounds !== null && !isRoundCount(rounds)) return null;
+      if (rules !== undefined && !matchesShape(rules, DEFAULT_RULES)) return null;
+      return {
+        type: 'newMatch',
+        players,
+        ...(rules === undefined ? {} : { rules: rules as RuleSet }),
+        ...(rounds === undefined ? {} : { rounds: rounds as number | null }),
+      };
     }
+    case 'introduce':
+      return isId(data.playerId) && isId(data.name) && isFiniteNumber(data.level)
+        ? { type: 'introduce', playerId: data.playerId, name: data.name, level: data.level }
+        : null;
+    case 'passTurn':
+      return isId(data.playerId) ? { type: 'passTurn', playerId: data.playerId } : null;
     case 'configure': {
       const settings = parseSettings(data.settings);
       return settings ? { type: 'configure', settings } : null;
@@ -121,15 +167,24 @@ export const parseCommand = (data: unknown): Command | null => {
   }
 };
 
+/** The most rounds a match may be asked to last. */
+export const MOST_ROUNDS = 50;
+
+const isRoundCount = (value: unknown): value is number =>
+  isFiniteNumber(value) && Number.isInteger(value) && value >= 1 && value <= MOST_ROUNDS;
+
 const isSkillId = (value: unknown): value is SkillId => SKILL_IDS.some((skill) => skill === value);
 
 const parseStance = (data: unknown): Stance | null =>
   isRecord(data) && isVec2(data.feet) && isFiniteNumber(data.facing) ? { feet: data.feet, facing: data.facing } : null;
 
-const parseIntent = (data: unknown): ThrowIntent | null =>
-  isRecord(data) && isFiniteNumber(data.aim) && isFiniteNumber(data.pitch) && isFiniteNumber(data.draw) && isFiniteNumber(data.drift)
-    ? { aim: data.aim, pitch: data.pitch, draw: data.draw, drift: data.drift }
-    : null;
+const parseIntent = (data: unknown): ThrowIntent | null => {
+  if (!isRecord(data)) return null;
+  const { aim, pitch, draw, drift, whip } = data;
+  if (!isFiniteNumber(aim) || !isFiniteNumber(pitch) || !isFiniteNumber(draw) || !isFiniteNumber(drift)) return null;
+  if (whip !== undefined && !isFiniteNumber(whip)) return null;
+  return { aim, pitch, draw, drift, ...(whip === undefined ? {} : { whip }) };
+};
 
 const parsePresence = (data: unknown): Presence | null => {
   if (!isRecord(data)) return null;

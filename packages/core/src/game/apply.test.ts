@@ -1,7 +1,10 @@
+import { chooseThrow } from '../bot/bot.js';
+import { EXPERIENCE, experienceFrom } from '../progress/level.js';
+import { landShare, matchSummary, matchWinner } from './result.js';
 import { describe, expect, it } from 'vitest';
 import type { PlayerId } from '../types.js';
 import { homeSpot } from '../rules/standing.js';
-import { DEFAULT_RULES, longHandsReach, resolveThrow } from '../rules/cut.js';
+import { DEFAULT_RULES, MATCH_RULES, longHandsReach, resolveThrow } from '../rules/cut.js';
 import { DEFAULT_CONFIG } from '../throw/config.js';
 import type { Command, Stamp } from './commands.js';
 import { applyCommand, type Applied } from './apply.js';
@@ -93,7 +96,7 @@ describe('applyCommand: a throw', () => {
 
 describe('applyCommand: the rest', () => {
   it('lets a player choose an open knife before the match, and not a locked one', () => {
-    const game = createGame({ players });
+    const game = createGame({ players, levels: { Red: 6 } });
     const chosen = ok(applyCommand(game, { type: 'chooseKnife', playerId: 'Red', knifeId: 'needle' }, stamp));
     expect(chosen.state.players.Red!.knifeId).toBe('needle');
     expect(chosen.state.throws).toHaveLength(0);
@@ -108,19 +111,19 @@ describe('applyCommand: the rest', () => {
   });
 
   it('keeps the knife fixed once the match is under way, except in the sandbox', () => {
-    const game = createGame({ players });
+    const game = createGame({ players, levels: { Red: 6 } });
     const started = ok(applyCommand(game, throwing(game), stamp)).state;
     expect(applyCommand(started, { type: 'chooseKnife', playerId: 'Red', knifeId: 'needle' }, stamp)).toEqual({
       ok: false,
       reason: 'match_under_way',
     });
-    const practice = createGame({ players, settings: { sandbox: true } });
+    const practice = createGame({ players, settings: { sandbox: true }, levels: { Red: 6 } });
     const practising = ok(applyCommand(practice, throwing(practice), stamp)).state;
     expect(applyCommand(practising, { type: 'chooseKnife', playerId: 'Red', knifeId: 'needle' }, stamp).ok).toBe(true);
   });
 
   it('throws with the thrower’s own knife', () => {
-    const game = ok(applyCommand(createGame({ players }), { type: 'chooseKnife', playerId: 'Red', knifeId: 'cleaver' }, stamp)).state;
+    const game = ok(applyCommand(createGame({ players, levels: { Red: 4 } }), { type: 'chooseKnife', playerId: 'Red', knifeId: 'cleaver' }, stamp)).state;
     expect(ok(applyCommand(game, throwing(game), stamp)).state.throws[0]!.knifeId).toBe('cleaver');
   });
 
@@ -138,7 +141,7 @@ describe('applyCommand: the rest', () => {
   });
 
   it('starts a new match at the same table, keeping the settings and everyone’s knife', () => {
-    let game = createGame({ players, settings: { sandbox: true } });
+    let game = createGame({ players, settings: { sandbox: true }, levels: { Blue: 2 } });
     game = ok(applyCommand(game, { type: 'chooseKnife', playerId: 'Blue', knifeId: 'kitchen' }, stamp)).state;
     game = ok(applyCommand(game, throwing(game), stamp)).state;
     const fresh = ok(applyCommand(game, { type: 'newMatch', players: ['Red', 'Blue'] }, stamp)).state;
@@ -174,5 +177,65 @@ describe('applyCommand: the rest', () => {
     const base = practice.match.rules.reach;
     expect(rulesFor(trained, 'Red').reach).toBeCloseTo(longHandsReach(base, 5), 9);
     expect(rulesFor(trained, 'Blue').reach).toBe(base);
+  });
+});
+
+describe('applyCommand: a match from start to end', () => {
+  const two = ['Red', 'Blue'];
+
+  it('introduces a player by a tidy name, at a level that opens their knives', () => {
+    const game = createGame({ players: two });
+    const met = ok(applyCommand(game, { type: 'introduce', playerId: 'Red', name: '  Olha \n the   Thrower of Knives ', level: 4 }, stamp)).state;
+    expect(met.players.Red!.name).toBe('Olha the Throw');
+    expect(applyCommand(met, { type: 'chooseKnife', playerId: 'Red', knifeId: 'cleaver' }, stamp).ok).toBe(true);
+    expect(applyCommand(met, { type: 'introduce', playerId: 'Red', name: ' \t ', level: 1 }, stamp)).toEqual({ ok: false, reason: 'no_name' });
+    // Kept into the next match, level and all.
+    const again = ok(applyCommand(met, { type: 'newMatch', players: ['Blue', 'Red'] }, stamp)).state;
+    expect(again.players.Red).toMatchObject({ name: 'Olha the Throw', level: 4 });
+    expect(currentPlayer(again)).toBe('Blue');
+  });
+
+  it('passes a turn without a throw, only for whoever has it', () => {
+    const game = createGame({ players: two });
+    expect(applyCommand(game, { type: 'passTurn', playerId: 'Blue' }, stamp)).toEqual({ ok: false, reason: 'not_your_turn' });
+    const passed = ok(applyCommand(game, { type: 'passTurn', playerId: 'Red' }, stamp));
+    expect(currentPlayer(passed.state)).toBe('Blue');
+    expect(passed.events).toEqual([{ type: 'passed', playerId: 'Red' }, { type: 'turn', playerId: 'Blue' }]);
+  });
+
+  it('ends when the rounds are up, for whoever holds the most ground', () => {
+    let game = ok(applyCommand(createGame({ players: two, rules: MATCH_RULES }), { type: 'newMatch', players: two, rounds: 2 }, stamp)).state;
+    const turns: string[] = [];
+    let events: readonly { type: string }[] = [];
+    while (!matchWinner(game) && turns.length < 10) {
+      turns.push(`${game.round}${currentPlayer(game)}`);
+      // Red takes a strip on the first go; everything after is passed up.
+      const command =
+        turns.length === 1
+          ? ({ type: 'throw', playerId: 'Red', ...chooseThrow(game, 'shark', 5)! } as const)
+          : ({ type: 'passTurn', playerId: currentPlayer(game) } as const);
+      ({ state: game, events } = ok(applyCommand(game, command, stamp)));
+    }
+    expect(turns).toEqual(['1Red', '1Blue', '2Red', '2Blue']);
+    expect(landShare(game, 'Red')).toBeGreaterThan(landShare(game, 'Blue'));
+    expect(matchWinner(game)).toBe('Red');
+    expect(events.at(-1)).toEqual({ type: 'won', playerId: 'Red' });
+    expect(applyCommand(game, { type: 'passTurn', playerId: 'Red' }, stamp)).toEqual({ ok: false, reason: 'match_over' });
+
+    const [first, second] = matchSummary(game);
+    expect(first).toMatchObject({ playerId: 'Red', throws: 1, sticks: 1, claims: 1 });
+    expect(first!.share + second!.share).toBeCloseTo(1, 6);
+    expect(experienceFrom(game, 'Red')).toBe(EXPERIENCE.stick + EXPERIENCE.claim + EXPERIENCE.finish + EXPERIENCE.win);
+    expect(experienceFrom(game, 'Blue')).toBe(EXPERIENCE.finish);
+  });
+
+  it('keeps the state small enough to send, however long the match', () => {
+    let game = createGame({ players: two, rules: MATCH_RULES });
+    for (let seed = 0; seed < 20; seed++) {
+      const idea = chooseThrow(game, 'rookie', seed);
+      const command = idea ? ({ type: 'throw', playerId: currentPlayer(game), ...idea } as const) : ({ type: 'passTurn', playerId: currentPlayer(game) } as const);
+      game = ok(applyCommand(game, command, { seed })).state;
+    }
+    expect(JSON.stringify(game.throws).length / game.throws.length).toBeLessThan(12_000);
   });
 });

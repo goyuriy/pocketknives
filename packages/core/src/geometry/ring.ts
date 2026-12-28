@@ -38,7 +38,11 @@ export const centroid = (ring: Ring): Vec2 => {
 /** Even-odd ray casting. Points exactly on the boundary are not guaranteed either way. */
 export const containsPoint = (ring: Ring, p: Vec2): boolean => {
   let inside = false;
-  for (const [a, b] of edges(ring)) {
+  // Walked by index: this and `distanceToBoundary` are asked tens of thousands
+  // of times a throw, and a generator's pairs would be most of the cost.
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!;
+    const b = ring[i + 1 === ring.length ? 0 : i + 1]!;
     const straddles = a[1] > p[1] !== b[1] > p[1];
     if (!straddles) continue;
     const xAtY = a[0] + ((p[1] - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
@@ -49,7 +53,9 @@ export const containsPoint = (ring: Ring, p: Vec2): boolean => {
 
 export const distanceToBoundary = (ring: Ring, p: Vec2): number => {
   let best = Infinity;
-  for (const [a, b] of edges(ring)) best = Math.min(best, distanceToSegment(p, a, b));
+  for (let i = 0; i < ring.length; i++) {
+    best = Math.min(best, distanceToSegment(p, ring[i]!, ring[i + 1 === ring.length ? 0 : i + 1]!));
+  }
   return best;
 };
 

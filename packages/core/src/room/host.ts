@@ -1,6 +1,6 @@
 import type { GameState } from '../game/state.js';
 import { parseClientMessage } from './protocol.js';
-import { createRoom, joinRoom, leaveRoom, receive, recipients, type ConnectionId, type Room, type RoomStep } from './room.js';
+import { createRoom, joinRoom, leaveRoom, receive, recipients, type ConnectionId, type PlayerKey, type Room, type RoomStep } from './room.js';
 
 /**
  * A room, kept: the one stateful thing in the core, and still no IO.
@@ -17,8 +17,12 @@ export type RoomHost = {
   readonly room: () => Room;
   /** How many connections are in the room. */
   readonly size: () => number;
-  /** Someone arrives. `deliver` is how the room reaches them, a message at a time, as text for the wire. */
-  readonly connect: (connection: ConnectionId, deliver: (wire: string) => void) => void;
+  /**
+   * Someone arrives. `deliver` is how the room reaches them, a message at a
+   * time, as text for the wire; `key` gives them back the seat it was given
+   * for, if they are coming back.
+   */
+  readonly connect: (connection: ConnectionId, deliver: (wire: string) => void, key?: PlayerKey) => void;
   /**
    * Text off the wire from `connection`. Anything that is not a well-formed
    * message (`parseClientMessage`) is dropped: nothing a stranger sends can
@@ -36,8 +40,8 @@ export type RoomHost = {
  *
  * Effectful only in holding the room and calling `deliver`.
  */
-export const createRoomHost = (game: GameState, nextSeed: () => number): RoomHost => {
-  let room: Room = createRoom(game);
+export const createRoomHost = (game: GameState, nextSeed: () => number, phase?: Room['phase']): RoomHost => {
+  let room: Room = createRoom(game, phase);
   const lines = new Map<ConnectionId, (wire: string) => void>();
 
   const carryOut = (step: RoomStep) => {
@@ -51,10 +55,10 @@ export const createRoomHost = (game: GameState, nextSeed: () => number): RoomHos
   return {
     room: () => room,
     size: () => lines.size,
-    connect: (connection, deliver) => {
+    connect: (connection, deliver, key) => {
       if (lines.has(connection)) return;
       lines.set(connection, deliver);
-      carryOut(joinRoom(room, connection));
+      carryOut(joinRoom(room, connection, key));
     },
     receive: (connection, wire) => {
       const message = parseClientMessage(readJson(wire));

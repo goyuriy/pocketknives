@@ -41,12 +41,15 @@ const throwFor = (state: GameState, playerId: string) => {
 
 describe('the room server', () => {
   it('seats two players in one room, and shows each the other’s throw', async () => {
-    server = await startRoomServer(0);
+    server = await startRoomServer(0, { keepEmpty: 0 });
     const red = await join(server.port, '/rooms/yard?seats=2');
     const blue = await join(server.port, '/rooms/yard');
     expect([red.welcome.you, red.welcome.host]).toEqual(['Red', true]);
     expect([blue.welcome.you, blue.welcome.host]).toEqual(['Blue', false]);
-    expect(blue.welcome.state.match.players).toEqual(['Red', 'Blue']);
+    expect(blue.welcome.table.phase).toBe('waiting');
+    const started = Promise.all([red.next('update'), blue.next('update')]);
+    red.send({ type: 'command', id: 0, command: { type: 'newMatch', players: ['Red', 'Blue'] } });
+    expect((await started)[1].state.match.players).toEqual(['Red', 'Blue']);
 
     const seen = Promise.all([red.next('update'), blue.next('update')]);
     red.send({ type: 'command', id: 1, command: throwFor(red.welcome.state, 'Red') });
@@ -57,7 +60,7 @@ describe('the room server', () => {
   });
 
   it('turns down a throw for someone else’s seat, and survives rubbish', async () => {
-    server = await startRoomServer(0);
+    server = await startRoomServer(0, { keepEmpty: 0 });
     const red = await join(server.port, '/rooms/yard');
     const blue = await join(server.port, '/rooms/yard');
     blue.socket.send('not json at all');
@@ -67,7 +70,7 @@ describe('the room server', () => {
   });
 
   it('keeps rooms apart, and forgets one when the last player leaves', async () => {
-    server = await startRoomServer(0);
+    server = await startRoomServer(0, { keepEmpty: 0 });
     const here = await join(server.port, '/rooms/yard');
     const there = await join(server.port, '/rooms/alley');
     expect([here.welcome.you, there.welcome.you]).toEqual(['Red', 'Red']);
@@ -79,7 +82,7 @@ describe('the room server', () => {
   });
 
   it('hands the table on when the host leaves', async () => {
-    server = await startRoomServer(0);
+    server = await startRoomServer(0, { keepEmpty: 0 });
     const red = await join(server.port, '/rooms/yard');
     const blue = await join(server.port, '/rooms/yard');
     const promoted = blue.next('host');
@@ -87,8 +90,24 @@ describe('the room server', () => {
     expect(await promoted).toEqual({ type: 'host' });
   });
 
-  it('closes a socket that names no room', async () => {
+  it('gives a player who dropped out their seat back, in a match that went on without them', async () => {
     server = await startRoomServer(0);
+    const key = 'reds-own-browser-0001';
+    const red = await join(server.port, `/rooms/yard?key=${key}`);
+    const blue = await join(server.port, '/rooms/yard?key=blues-own-browser-01');
+    const started = blue.next('update');
+    red.send({ type: 'command', id: 0, command: { type: 'newMatch', players: ['Red', 'Blue'] } });
+    await started;
+    // Red's turn, and Red's signal goes: Blue is given the turn.
+    const passed = blue.next('update');
+    red.socket.close();
+    expect((await passed).events.at(-1)).toEqual({ type: 'turn', playerId: 'Blue' });
+    const back = await join(server.port, `/rooms/yard?key=${key}`);
+    expect(back.welcome).toMatchObject({ you: 'Red', host: false, table: { phase: 'playing' } });
+  });
+
+  it('closes a socket that names no room', async () => {
+    server = await startRoomServer(0, { keepEmpty: 0 });
     expect(await closeCode(server.port, '/somewhere')).toBe(CLOSED.noSuchRoom);
     expect(await closeCode(server.port, '/rooms/Not%20A%20Code')).toBe(CLOSED.noSuchRoom);
   });

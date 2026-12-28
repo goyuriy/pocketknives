@@ -30,7 +30,7 @@ describe('a room host', () => {
   it('welcomes whoever connects, and tells the others', () => {
     const { host, heard } = table();
     expect(host.size()).toBe(2);
-    expect(heard.a!.map((message) => message.type)).toEqual(['welcome', 'joined']);
+    expect(heard.a!.map((message) => message.type)).toEqual(['welcome', 'joined', 'table']);
     expect(heard.b![0]).toMatchObject({ type: 'welcome', you: 'Blue', host: false });
   });
 
@@ -58,6 +58,6 @@ describe('a room host', () => {
     host.disconnect('a');
     expect(host.size()).toBe(1);
     expect(heard.b!.filter((message) => message.type === 'left')).toHaveLength(1);
-    expect(heard.b!.at(-1)).toEqual({ type: 'host' });
+    expect(heard.b!.filter((message) => message.type === 'host')).toHaveLength(1);
   });
 });

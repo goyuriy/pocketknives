@@ -23,3 +23,5 @@ export * from './rules/turn.js';
 
 export * from './game/index.js';
 export * from './room/index.js';
+export * from './bot/bot.js';
+export * from './progress/level.js';

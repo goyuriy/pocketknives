@@ -87,6 +87,12 @@ export type RuleSet = {
    * not a slice from across the circle.
    */
   readonly reach: number;
+  /**
+   * When a line leaves both halves of a field touching the thrower, whether the
+   * victim keeps the bigger one. Off, the thrower takes whichever half is on
+   * their side of the line, however big.
+   */
+  readonly victimKeepsMore: boolean;
 };
 
 /**

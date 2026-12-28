@@ -2,7 +2,7 @@ import type { PlayerId } from '../types.js';
 import type { FlightTuning, Impact, Launch, StickVerdict } from '../throw/types.js';
 import type { ThrowIntent } from '../throw/swing.js';
 import type { ThrowConfig } from '../throw/config.js';
-import type { ThrowOutcome, RuleSet } from '../types.js';
+import type { Board, ThrowOutcome, RuleSet } from '../types.js';
 import { DEFAULT_CONFIG } from '../throw/config.js';
 import { knifeById } from '../throw/knives.js';
 import { createBoard } from '../rules/board.js';
@@ -27,15 +27,19 @@ export type GameState = {
   readonly match: Match;
   readonly players: Readonly<Record<PlayerId, PlayerState>>;
   readonly settings: GameSettings;
+  /** Which time round the table this is, from 1. */
+  readonly round: number;
   /** Every throw of the match, oldest first. The last ones are the knives lying about. */
   readonly throws: readonly ThrowRecord[];
 };
 
 export type PlayerState = {
   readonly id: PlayerId;
+  /** What everyone calls them; their seat's own name until they say. */
+  readonly name: string;
   /** The knife they throw — chosen before the match, from those their level has opened. */
   readonly knifeId: string;
-  /** Character level, which opens knives and buys skills. Everyone is 1 until experience is kept. */
+  /** Character level, which opens knives and buys skills. See `progress/`. */
   readonly level: number;
   /** How far each skill is trained; a skill not listed is untrained (0). */
   readonly skills: Skills;
@@ -62,6 +66,11 @@ export type GameSettings = {
   readonly throw: ThrowConfig;
   /** Whether the turn passes after a throw. Off only in the sandbox, to practise. */
   readonly passTurns: boolean;
+  /**
+   * How many goes each player gets: when they are up, most ground wins. Null
+   * plays to the last one standing.
+   */
+  readonly rounds: number | null;
   /**
    * A practice table: the settings can be changed and the turn handed about
    * mid-match. Never in a match against other people.
@@ -90,7 +99,22 @@ export type ThrowRecord = {
   readonly impact: Impact;
   readonly verdict: StickVerdict;
   /** Null when the knife never stuck — the rules were never consulted. */
-  readonly outcome: ThrowOutcome | null;
+  readonly outcome: RecordedOutcome | null;
+};
+
+/**
+ * A throw's outcome without the board it made: that board is the game's own
+ * for as long as it matters, and a whole match of them would be megabytes sent
+ * to every player at every throw.
+ */
+export type RecordedOutcome =
+  | Omit<Extract<ThrowOutcome, { kind: 'claimed' }>, 'board'>
+  | Extract<ThrowOutcome, { kind: 'miss' }>;
+
+export const recordedOutcome = (outcome: ThrowOutcome): { recorded: RecordedOutcome; board: Board | null } => {
+  if (outcome.kind === 'miss') return { recorded: outcome, board: null };
+  const { board, ...recorded } = outcome;
+  return { recorded, board };
 };
 
 export type NewGame = {
@@ -102,11 +126,16 @@ export type NewGame = {
   readonly knives?: Readonly<Record<PlayerId, string>>;
   /** Each player's trained skills; anyone not listed starts untrained. */
   readonly skills?: Readonly<Record<PlayerId, Skills>>;
+  /** Each player's name; anyone not listed goes by their seat's. */
+  readonly names?: Readonly<Record<PlayerId, string>>;
+  /** Each player's character level; anyone not listed is new, level 1. */
+  readonly levels?: Readonly<Record<PlayerId, number>>;
 };
 
 export const DEFAULT_SETTINGS: GameSettings = {
   throw: DEFAULT_CONFIG,
   passTurns: true,
+  rounds: null,
   sandbox: false,
 };
 
@@ -115,12 +144,16 @@ export const STARTING_KNIFE = 'thrower';
 /** The seats at a table, in turn order: a match takes the first two, three or all four. */
 export const SEAT_NAMES = ['Red', 'Blue', 'Gold', 'Mint'] as const;
 
-export const createGame = ({ players, radius = 10, rules = DEFAULT_RULES, settings, knives, skills }: NewGame): GameState => ({
+export const createGame = ({ players, radius = 10, rules = DEFAULT_RULES, settings, knives, skills, names, levels }: NewGame): GameState => ({
   match: createMatch(createBoard([...players], radius), players, rules),
   players: Object.fromEntries(
-    players.map((id) => [id, { id, knifeId: knives?.[id] ?? STARTING_KNIFE, level: 1, skills: skills?.[id] ?? {} }]),
+    players.map((id) => [
+      id,
+      { id, name: names?.[id] ?? id, knifeId: knives?.[id] ?? STARTING_KNIFE, level: levels?.[id] ?? 1, skills: skills?.[id] ?? {} },
+    ]),
   ),
   settings: { ...DEFAULT_SETTINGS, ...settings },
+  round: 1,
   throws: [],
 });
 
