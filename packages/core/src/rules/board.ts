@@ -1,5 +1,11 @@
 import type { Board, PlayerId, Ring, Territory, Vec2 } from '../types.js';
 
+/** How big a circle can be asked for, metres. Any smaller is one stride across; any bigger runs into the yard. */
+export const RADIUS_RANGE = { least: 4, most: 12 } as const;
+
+export const isRadius = (value: unknown): value is number =>
+  typeof value === 'number' && value >= RADIUS_RANGE.least && value <= RADIUS_RANGE.most;
+
 /**
  * A circle, as a polygon. Every shape in the game is a polygon, so the arena
  * gets no special treatment and the cut logic never needs an arc case.

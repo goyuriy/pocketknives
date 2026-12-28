@@ -22,7 +22,7 @@ export const PauseMenu = ({ comfort, online, onResume, onLeave }: { comfort: Com
     <dl className="how-to">
       <div>
         <dt>Your go</dt>
-        <dd>Stand anywhere on your own ground and throw into someone else’s.</dd>
+        <dd>Stand where the match has you, on your own ground or outside the circle at your own slice, and throw into someone else’s ground.</dd>
       </div>
       <div>
         <dt>The cut</dt>

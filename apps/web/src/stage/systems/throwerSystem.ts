@@ -1,9 +1,8 @@
 import {
-  homeSpot,
-  isOnOwnLand,
-  keepOnOwnLand,
+  footingFor,
   releaseBladeAngle,
   type Board,
+  type Footing,
   type PlayerId,
   type Stance,
   type Vec2,
@@ -101,7 +100,7 @@ export const createThrowerSystem = (
   // Whose ground the thrower was last put on — a new turn puts them on their own.
   let placedFor: string | null = null;
   // The ground the feet may walk this instant; null while they stay planted.
-  let walkable: { readonly board: Board; readonly playerId: PlayerId } | null = null;
+  let walkable: { readonly board: Board; readonly playerId: PlayerId; readonly footing: Footing } | null = null;
   // Where the thrower stands on this screen: `stance` itself when they play here, or where another screen has them.
   let standing: Stance = stance.current;
   // Whether the thrower was this screen's to move last frame.
@@ -120,14 +119,14 @@ export const createThrowerSystem = (
 
   /**
    * One fixed physics step of walking: wherever the player asks, as far as
-   * solid things allow, and never off their own ground.
+   * solid things allow, and never out of where the match has them stand.
    */
   const walkOneStep = () => {
     if (!walkable || hand().draw !== null) return;
     const seconds = engine.getTimeStep() / 1000;
     const { feet, facing } = stance.current;
     const walked = walker.step(feet, walkStep(feet, walk(), facing, seconds), seconds);
-    const allowed = keepOnOwnLand(walkable.board, walkable.playerId, feet, walked);
+    const allowed = walkable.footing.keep(walkable.board, walkable.playerId, feet, walked);
     if (allowed[0] !== walked[0] || allowed[1] !== walked[1]) walker.place(allowed);
     stance.current = { ...stance.current, feet: allowed };
   };
@@ -136,6 +135,7 @@ export const createThrowerSystem = (
   return {
     update: (frame) => {
       const { state, phase, seconds, now, world } = frame;
+      const footing = footingFor(state);
       const told = state.yourTurn ? null : whereabouts(state.playerId);
       const { aim, pitch, draw, look, viewFollowsAim }: HandInput = state.yourTurn
         ? hand()
@@ -149,13 +149,13 @@ export const createThrowerSystem = (
       const planted = phase.kind !== 'ready' || draw !== null;
       if (!planted) {
         // A new turn: where they were last standing. Ground taken from under
-        // their feet: back home, in the middle of what they have left, facing
+        // their feet: back home, to the middle of what they have left, facing
         // the centre of the circle.
         const newTurn = placedFor !== state.playerId;
         const last = newTurn ? places.get(state.playerId) : standing;
-        if (newTurn || !last || !isOnOwnLand(state.board, state.playerId, last.feet)) {
-          const keeps = last && isOnOwnLand(state.board, state.playerId, last.feet);
-          const feet = keeps ? last.feet : (homeSpot(state.board, state.playerId) ?? standing.feet);
+        if (newTurn || !last || !footing.allows(state.board, state.playerId, last.feet)) {
+          const keeps = last && footing.allows(state.board, state.playerId, last.feet);
+          const feet = keeps ? last.feet : (footing.home(state.board, state.playerId) ?? standing.feet);
           const facing = facingTowards(feet, [0, 0], standing.facing);
           standing = { feet, facing };
           placedFor = state.playerId;
@@ -179,7 +179,7 @@ export const createThrowerSystem = (
       else if (told) standing = glide(standing, { ...told.stance, facing: told.stance.facing - told.aim }, GLIDE_RATE, seconds);
       places.set(state.playerId, standing);
       // Only the player whose go it is walks the thrower, and only from their own screen.
-      walkable = planted || !state.yourTurn ? null : { board: state.board, playerId: state.playerId };
+      walkable = planted || !state.yourTurn ? null : { board: state.board, playerId: state.playerId, footing };
 
       // Where the feet went since the last frame — walking happens in the
       // fixed physics steps before it, however many there were.

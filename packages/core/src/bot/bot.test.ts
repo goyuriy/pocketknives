@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyCommand } from '../game/apply.js';
 import { createGame, currentPlayer, type GameState } from '../game/state.js';
 import { MATCH_RULES } from '../rules/cut.js';
+import { RADIUS_RANGE } from '../rules/board.js';
 import { isOnOwnLand } from '../rules/standing.js';
 import { chooseThrow, nextIdea, type BotLevel } from './bot.js';
 
@@ -22,6 +23,15 @@ describe('a bot', () => {
       const idea = nextIdea(game, 'Red', seed)!;
       expect(isOnOwnLand(game.match.board, 'Red', idea.stance.feet)).toBe(true);
       expect(idea.gain).toBeGreaterThan(0);
+    }
+  });
+
+  it('throws in from its own slice when the match is played from outside, whatever the circle’s size', () => {
+    for (const radius of [RADIUS_RANGE.least, RADIUS_RANGE.most]) {
+      let state = createGame({ players: ['Red', 'Blue', 'Gold'], radius, rules: { ...MATCH_RULES, stand: 'around' } });
+      for (let seed = 0; seed < 9; seed++) state = play(state, 'regular', seed);
+      expect(state.throws.every(({ stance }) => Math.hypot(...stance.feet) > radius)).toBe(true);
+      expect(state.throws.some((record) => record.outcome?.kind === 'claimed')).toBe(true);
     }
   });
 

@@ -1,10 +1,11 @@
 import { BOT_LEVELS, type BotLevel } from '@pocketknives/core';
-import { LENGTHS, type MatchPlan } from '../../match/matchPlan.js';
+import type { MatchPlan } from '../../match/matchPlan.js';
 import { levelOf, withKnife } from '../../profile/profile.js';
 import type { ProfileState } from '../../profile/useProfile.js';
 import { Choices } from '../parts/Choices.js';
 import { KnifeRack } from '../parts/KnifeRack.js';
 import { Sheet } from '../parts/Sheet.js';
+import { ShapeChoices } from './ShapeChoices.js';
 
 export const BOT_LEVEL_NAMES: Readonly<Record<BotLevel, { readonly name: string; readonly about: string }>> = {
   rookie: { name: 'Rookies', about: 'Still learning' },
@@ -12,9 +13,7 @@ export const BOT_LEVEL_NAMES: Readonly<Record<BotLevel, { readonly name: string;
   shark: { name: 'Sharks', about: 'Rarely miss' },
 };
 
-export const LENGTH_OPTIONS = LENGTHS.map(({ rounds, name, about }) => ({ value: rounds, label: name, about }));
-
-/** Everything decided before a match on this screen: who against, how long, and with what. */
+/** Everything decided before a match on this screen: who against, on what circle, how long, and with what. */
 export const MatchSetup = ({
   plan,
   onPlan,
@@ -53,7 +52,7 @@ export const MatchSetup = ({
           onChoose={(level) => onPlan({ ...plan, level })}
         />
       )}
-      <Choices name="Length" options={LENGTH_OPTIONS} chosen={plan.rounds} onChoose={(rounds) => onPlan({ ...plan, rounds })} />
+      <ShapeChoices shape={plan} onShape={(changed) => onPlan({ ...plan, ...changed })} />
       <div>
         <h3>{alone ? 'Your knife' : 'Everybody’s knife'}</h3>
         <KnifeRack chosen={profile.knifeId} level={levelOf(profile).level} onChoose={(id) => change((before) => withKnife(before, id))} />

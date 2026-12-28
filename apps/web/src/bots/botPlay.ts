@@ -1,8 +1,7 @@
 import {
   betterIdea,
-  homeSpot,
+  footingFor,
   ideasFor,
-  isOnOwnLand,
   nextIdea,
   withUnsteadyHand,
   type BotIdea,
@@ -13,7 +12,7 @@ import {
   type Presence,
   type Stance,
 } from '@pocketknives/core';
-import { facingTowards, STROLL, turnedTowards } from '../stage/math/standing.js';
+import { facingTowards, roundTheCircle, STROLL, turnedTowards } from '../stage/math/standing.js';
 
 /** How far a bot has got with its go. */
 export type BotPlay =
@@ -42,10 +41,11 @@ const HOLD_SECONDS = 0.25;
 /** Bots walk a little brisker than a stroll; the others are waiting. */
 const HURRY = STROLL * 1.35;
 
-/** The start of a bot's go: where it was standing, or the middle of its ground. */
+/** The start of a bot's go: where it was standing, or its home. */
 export const startPlay = (state: GameState, playerId: PlayerId, last: Stance | null): BotPlay => {
-  const { board } = state.match;
-  const feet = last && isOnOwnLand(board, playerId, last.feet) ? last.feet : (homeSpot(board, playerId) ?? [0, 0]);
+  const { board, rules } = state.match;
+  const footing = footingFor(rules);
+  const feet = last && footing.allows(board, playerId, last.feet) ? last.feet : (footing.home(board, playerId) ?? [0, 0]);
   return { kind: 'thinking', weighed: 0, best: null, at: { feet, facing: facingTowards(feet, [0, 0], last?.facing ?? 0) } };
 };
 
@@ -69,13 +69,15 @@ export const stepPlay = (play: BotPlay, state: GameState, playerId: PlayerId, le
     }
     case 'walking': {
       const { stance, intent } = play.idea;
-      const [dx, dy] = [stance.feet[0] - play.at.feet[0], stance.feet[1] - play.at.feet[1]];
-      const left = Math.hypot(dx, dy);
+      const left = Math.hypot(stance.feet[0] - play.at.feet[0], stance.feet[1] - play.at.feet[1]);
+      const next = roundTheCircle(play.at.feet, stance.feet, state.match.board.radius);
+      const [dx, dy] = [next[0] - play.at.feet[0], next[1] - play.at.feet[1]];
+      const stretch = Math.max(1e-9, Math.hypot(dx, dy));
       const step = HURRY * seconds;
       const turning = 1 - Math.exp(-8 * seconds);
       if (left > step) {
         const at: Stance = {
-          feet: [play.at.feet[0] + (dx / left) * step, play.at.feet[1] + (dy / left) * step],
+          feet: [play.at.feet[0] + (dx / stretch) * step, play.at.feet[1] + (dy / stretch) * step],
           // Turning to the throw over the last stride or so.
           facing: turnedTowards(play.at.facing, left < 0.9 ? stance.facing : Math.atan2(dy, dx), turning),
         };

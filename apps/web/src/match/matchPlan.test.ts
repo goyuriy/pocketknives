@@ -14,6 +14,12 @@ describe('planning a match', () => {
     expect(game.settings).toMatchObject({ rounds: 5, sandbox: false, passTurns: true });
   });
 
+  it('lays the circle out as it was asked for', () => {
+    const { game } = matchFor({ ...FIRST_PLAN, radius: 6.5, stand: 'around' }, self);
+    expect(game.match.board.radius).toBe(6.5);
+    expect(game.match.rules.stand).toBe('around');
+  });
+
   it('gives the bots the same reach as the player', () => {
     const { game } = matchFor(FIRST_PLAN, self);
     expect(game.players.Blue!.skills).toEqual(game.players.Red!.skills);

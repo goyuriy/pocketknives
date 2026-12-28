@@ -34,6 +34,8 @@ const groundColor = (playerId: PlayerId, alive: boolean): string =>
   mixHex(colorOf(playerId), EARTH, alive ? EARTH_SHOWING.alive : EARTH_SHOWING.out);
 
 export type ArenaView = {
+  /** The chalk circle itself, `radius` metres. Cheap to call every frame: it only redraws for a new size. */
+  readonly showRim: (radius: number) => void;
   /** Redraws who holds what. Cheap to call every frame: it only rebuilds when `fields` is a new value. */
   readonly showFields: (fields: readonly FieldOutline[], alive: readonly PlayerId[]) => void;
   /** The line the blade laid down, grown to `progress` (0–1) from its middle. Null hides it. */
@@ -68,7 +70,7 @@ const slot = () => {
  * ground that is in fact whole. Borders are drawn only where they are real
  * frontiers, so the opening wedge lines vanish once one player holds both sides.
  */
-export const createArenaView = (scene: Scene, playfield: TransformNode, radius: number): ArenaView => {
+export const createArenaView = (scene: Scene, playfield: TransformNode): ArenaView => {
   const soil = (name: string, hex: string): StandardMaterial => {
     const material = paint(scene, name, hex);
     material.diffuseTexture = earthTexture(scene);
@@ -95,8 +97,14 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
   };
 
   const around = 120;
-  const onRim = (i: number): Vec2 => [Math.cos((i / around) * Math.PI * 2) * radius, Math.sin((i / around) * Math.PI * 2) * radius];
-  const rim = chalk('rim', chalkOf('rim', CHALK), merge(Array.from({ length: around }, (_, i) => ribbon(onRim(i), onRim(i + 1), RIM_WIDTH, RIM))));
+  let rim: { readonly radius: number; readonly mesh: Mesh } | null = null;
+  const showRim = (radius: number) => {
+    if (rim?.radius === radius) return;
+    rim?.mesh.dispose();
+    const at = (i: number): Vec2 => [Math.cos((i / around) * Math.PI * 2) * radius, Math.sin((i / around) * Math.PI * 2) * radius];
+    const line = merge(Array.from({ length: around }, (_, i) => ribbon(at(i), at(i + 1), RIM_WIDTH, RIM)));
+    rim = { radius, mesh: chalk('rim', keep('rim', () => chalkOf('rim', CHALK)), line) };
+  };
 
   let shownFields: readonly FieldOutline[] | null = null;
   let shownAlive: readonly PlayerId[] | null = null;
@@ -186,6 +194,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
   };
 
   return {
+    showRim,
     showFields,
     showCut,
     showClaim,
@@ -196,8 +205,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
       cutLine.clear();
       reachLine.clear();
       kept.forEach((material) => material.dispose());
-      rim.material?.dispose();
-      rim.dispose();
+      rim?.mesh.dispose();
     },
   };
 };

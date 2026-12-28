@@ -13,6 +13,7 @@ import {
   type PlayerId,
   type RoomRejection,
   type Stance,
+  type Stand,
   type ThrowConfig,
   type ThrowIntent,
 } from '@pocketknives/core';
@@ -164,9 +165,10 @@ export const useGame = (session: Session, { bots = NO_BOTS, held = false, holder
     setPitch,
     release,
     playerCount: state.match.players.length,
-    reset: (count: number) => {
+    /** A clean circle for `count` players, laid out anew where `shape` says so. */
+    reset: (count: number, shape: { readonly radius?: number; readonly stand?: Stand } = {}) => {
       stopPlaying();
-      session.send({ type: 'newMatch', players: PLAYER_NAMES.slice(0, count) });
+      session.send({ type: 'newMatch', players: PLAYER_NAMES.slice(0, count), ...shape });
     },
     selectPlayer: (index: number) => {
       stopPlaying();

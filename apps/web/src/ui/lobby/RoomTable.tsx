@@ -3,13 +3,14 @@ import { BOT_LEVELS, knifeById, SEAT_NAMES, type BotLevel, type GameState, type 
 import { levelOf, withKnife, withName } from '../../profile/profile.js';
 import type { ProfileState } from '../../profile/useProfile.js';
 import type { RoomSession } from '../../session/session.js';
+import type { MatchShape } from '../../match/matchPlan.js';
 import { roomLinkFor } from '../../session/roomLink.js';
-import { Choices } from '../parts/Choices.js';
 import { KnifeRack } from '../parts/KnifeRack.js';
 import { NameField } from '../parts/NameField.js';
 import { Sheet } from '../parts/Sheet.js';
 import { colorOf } from '../theme.js';
-import { BOT_LEVEL_NAMES, LENGTH_OPTIONS } from './MatchSetup.js';
+import { BOT_LEVEL_NAMES } from './MatchSetup.js';
+import { ShapeChoices } from './ShapeChoices.js';
 
 /** The way to get someone else here: the phone's own share sheet where there is one, or the link on the clipboard. */
 const Invite = ({ code }: { code: string }) => {
@@ -99,8 +100,8 @@ export const RoomTable = ({
   state,
   table,
   profile: { profile, change },
-  rounds,
-  onRounds,
+  shape,
+  onShape,
   onBack,
 }: {
   code: string;
@@ -108,8 +109,9 @@ export const RoomTable = ({
   state: GameState;
   table: TableView;
   profile: ProfileState;
-  rounds: number | null;
-  onRounds: (rounds: number | null) => void;
+  /** What the host has set the next match to. */
+  shape: MatchShape;
+  onShape: (changed: Partial<MatchShape>) => void;
   onBack: () => void;
 }) => {
   const you = session.controls()[0] ?? null;
@@ -132,7 +134,7 @@ export const RoomTable = ({
       back="Leave"
       foot={
         hosting ? (
-          <button type="button" className="primary" disabled={seated.length < 2} onClick={() => session.send({ type: 'newMatch', players: seated, rounds })}>
+          <button type="button" className="primary" disabled={seated.length < 2} onClick={() => session.send({ type: 'newMatch', players: seated, ...shape })}>
             {seated.length < 2 ? 'Two or more to start' : 'Start the match'}
           </button>
         ) : (
@@ -156,7 +158,7 @@ export const RoomTable = ({
           />
         ))}
       </ul>
-      {hosting && <Choices name="Length" options={LENGTH_OPTIONS} chosen={rounds} onChoose={onRounds} />}
+      {hosting && <ShapeChoices shape={shape} onShape={onShape} />}
       {you && (
         <div>
           <h3>Your knife</h3>

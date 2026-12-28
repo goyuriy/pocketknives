@@ -44,6 +44,7 @@ const snapshot = (changes: Partial<StageSnapshot> = {}): StageSnapshot => ({
   hands: knifeById('thrower').hands,
   playerColor: '#c24d3f',
   arenaRadius: 10,
+  stand: 'inside',
   ...changes,
 });
 const at = (seconds: number, changes: Partial<StageSnapshot> = {}) => frameOf(snapshot(changes), seconds * 1000, 1 / 60);

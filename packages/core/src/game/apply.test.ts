@@ -239,3 +239,30 @@ describe('applyCommand: a match from start to end', () => {
     expect(JSON.stringify(game.throws).length / game.throws.length).toBeLessThan(12_000);
   });
 });
+
+describe('applyCommand: the table a match is played on', () => {
+  const two = ['Red', 'Blue'] as const;
+  const fresh = createGame({ players: two, rules: MATCH_RULES });
+
+  it('takes a new size and a new way to stand, and keeps them for the next match', () => {
+    const changed = ok(applyCommand(fresh, { type: 'newMatch', players: two, radius: 6, stand: 'around' }, { seed: 1 }));
+    const again = ok(applyCommand(changed.state, { type: 'newMatch', players: two }, { seed: 1 }));
+    for (const { state } of [changed, again]) {
+      expect(state.match.board.radius).toBe(6);
+      expect(state.match.rules).toEqual({ ...MATCH_RULES, stand: 'around' });
+    }
+  });
+
+  it('turns down a circle too small or too big for the yard', () => {
+    for (const radius of [1, 40, NaN]) expect(applyCommand(fresh, { type: 'newMatch', players: two, radius }, { seed: 1 })).toEqual({ ok: false, reason: 'no_such_circle' });
+  });
+
+  it('takes throws only from where the match has people stand', () => {
+    const throwFrom = (stand: 'inside' | 'around', distance: number) => {
+      const { state } = ok(applyCommand(fresh, { type: 'newMatch', players: two, stand }, { seed: 1 }));
+      const stance = { feet: [0, distance] as const, facing: -Math.PI / 2 };
+      return applyCommand(state, { type: 'throw', playerId: 'Red', stance, intent: { aim: 0, pitch: -0.7, draw: 0.5, drift: 0 } }, { seed: 1 }).ok;
+    };
+    expect([throwFrom('inside', 5), throwFrom('inside', 10.7), throwFrom('around', 5), throwFrom('around', 10.7)]).toEqual([true, false, false, true]);
+  });
+});

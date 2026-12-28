@@ -24,6 +24,24 @@ export const glide = (from: Stance, to: Stance, rate: number, seconds: number): 
   };
 };
 
+/** How far round the rim a walker heads at a time, radians, and how far out from it they go. */
+const ROUND = { turn: 0.3, out: 0.7 };
+
+/**
+ * Where to head next to get from one place to another: straight there, unless
+ * both are outside the circle and it lies between them — then round it.
+ */
+export const roundTheCircle = (from: Vec2, to: Vec2, arenaRadius: number): Vec2 => {
+  if (Math.hypot(...from) < arenaRadius || Math.hypot(...to) < arenaRadius) return to;
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+  const along = Math.min(1, Math.max(0, -(from[0] * dx + from[1] * dy) / Math.max(1e-9, dx * dx + dy * dy)));
+  if (Math.hypot(from[0] + dx * along, from[1] + dy * along) >= arenaRadius) return to;
+  const [start, end] = [Math.atan2(from[1], from[0]), Math.atan2(to[1], to[0])];
+  const gap = Math.atan2(Math.sin(end - start), Math.cos(end - start));
+  const bearing = start + Math.sign(gap) * Math.min(Math.abs(gap), ROUND.turn);
+  return [Math.cos(bearing) * (arenaRadius + ROUND.out), Math.sin(bearing) * (arenaRadius + ROUND.out)];
+};
+
 /** One step of a walk to `to` at a stroll, looking where they are going and then at `watching`. */
 export const strollTo = (from: Stance, to: Vec2, watching: Vec2, seconds: number): Stance => {
   const left = Math.hypot(to[0] - from.feet[0], to[1] - from.feet[1]);

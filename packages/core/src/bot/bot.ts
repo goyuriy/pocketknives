@@ -2,6 +2,8 @@ import type { Board, PlayerId, RuleSet, Vec2 } from '../types.js';
 import { currentPlayer, rulesFor, throwConfigFor, type GameState } from '../game/state.js';
 import { releasePoint, type Stance } from '../game/stance.js';
 import { resolveThrow } from '../rules/cut.js';
+import { footingFor } from '../rules/footing.js';
+import { rimArcs, STRIP } from '../rules/around.js';
 import { isOnOwnLand } from '../rules/standing.js';
 import { territoriesOf } from '../rules/board.js';
 import type { ThrowConfig } from '../throw/config.js';
@@ -55,7 +57,7 @@ const TRIES = 24;
 
 /**
  * One idea for `playerId`'s next throw: a spot just over their border, a line
- * through it, and a place on their own ground to throw it from. Null when none
+ * through it, and a place they may stand to throw it from. Null when none
  * of a couple of dozen tries comes to anything.
  *
  * Pure: the same state and seed give the same idea. Weighing one up costs as
@@ -68,7 +70,7 @@ export const nextIdea = (state: GameState, playerId: PlayerId, seed: number): Bo
   const rules = rulesFor(state, playerId);
   const { board } = state.match;
   for (let i = 0; i < TRIES; i++) {
-    const idea = tryIdea(board, rules, config, playerId, random);
+    const idea = (rules.stand === 'around' ? tryFromOutside : tryIdea)(board, rules, config, playerId, random);
     if (idea) return idea;
   }
   return null;
@@ -92,9 +94,54 @@ const tryIdea = (board: Board, rules: RuleSet, config: ThrowConfig, playerId: Pl
     spot.at[0] - Math.cos(facing) * ahead - Math.sin(facing) * aside,
     spot.at[1] - Math.sin(facing) * ahead + Math.cos(facing) * aside,
   ];
-  if (!isOnOwnLand(board, playerId, feet)) return null;
+  if (!footingFor(rules).allows(board, playerId, feet)) return null;
   const outcome = resolveThrow(board, playerId, { point: spot.at, direction: [Math.cos(facing), Math.sin(facing)] }, rules);
   return outcome.kind === 'claimed' ? { stance: { feet, facing }, intent, gain: outcome.gainedArea } : null;
+};
+
+/** The angles a bot throws in from outside the rim at: steep for the ground at its toes, flat for the middle. */
+const FROM_OUTSIDE = { steepest: -1.1, flattest: 0.45 };
+/** Halvings that find the draw landing a throw where it is meant: to a centimetre or so. */
+const DRAW_STEPS = 10;
+
+/**
+ * An idea from outside the rim. There the feet are the hard part — the strip is
+ * narrow — so the place to stand is chosen first and the draw worked out from it.
+ */
+const tryFromOutside = (board: Board, rules: RuleSet, config: ThrowConfig, playerId: PlayerId, random: () => number): BotIdea | null => {
+  const spot = spotOverTheBorder(board, playerId, rules.reach, random);
+  if (!spot) return null;
+  const arcs = rimArcs(board, playerId);
+  const arc = arcs[Math.floor(random() * arcs.length)] ?? { from: 0, span: Math.PI * 2 };
+  const bearing = arc.from + arc.span * random();
+  const out = board.radius + between(random, STRIP.near + 0.05, STRIP.far / 2);
+  const feet: Vec2 = [Math.cos(bearing) * out, Math.sin(bearing) * out];
+  const [dx, dy] = [spot.at[0] - feet[0], spot.at[1] - feet[1]];
+  const distance = Math.hypot(dx, dy);
+  const thrown = throwLanding(distance, between(random, FROM_OUTSIDE.steepest, FROM_OUTSIDE.flattest), config);
+  if (!thrown) return null;
+  // The knife leaves from beside the body, so the body faces a hair to the other side of the spot.
+  const facing = Math.atan2(dy, dx) + Math.asin(Math.min(1, thrown.aside / distance));
+  if (!footingFor(rules).allows(board, playerId, feet)) return null;
+  const outcome = resolveThrow(board, playerId, { point: spot.at, direction: [Math.cos(facing), Math.sin(facing)] }, rules);
+  return outcome.kind === 'claimed' ? { stance: { feet, facing }, intent: thrown.intent, gain: outcome.gainedArea } : null;
+};
+
+/** The throw at `pitch` that lands `distance` from the feet, and how far to the right it does; null when no draw reaches just there. */
+const throwLanding = (distance: number, pitch: number, config: ThrowConfig): { readonly intent: ThrowIntent; readonly aside: number } | null => {
+  const drawn = (draw: number) => {
+    const intent: ThrowIntent = { aim: 0, pitch, draw, drift: 0 };
+    const [ahead, aside] = landingFrom(intent, config);
+    return { intent, aside, distance: Math.hypot(ahead, aside) };
+  };
+  let [least, most] = [LEAST_DRAW, 1];
+  if (drawn(least).distance > distance || drawn(most).distance < distance) return null;
+  for (let i = 0; i < DRAW_STEPS; i++) {
+    const middle = (least + most) / 2;
+    if (drawn(middle).distance < distance) least = middle;
+    else most = middle;
+  }
+  return drawn((least + most) / 2);
 };
 
 /** Where a clean throw lands, relative to the feet: how far ahead, and how far to the right. */

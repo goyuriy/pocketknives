@@ -1,26 +1,30 @@
+import { rimArcs } from '@pocketknives/core';
 import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CUT_DURATION, IMPACT_BEAT } from '../../playback/throwPlayback.js';
 import { claimLift, type Claim } from '../math/claimLift.js';
 import { reachOutline, type LinePiece } from '../math/reachLine.js';
+import { sliceOutline } from '../math/sliceLine.js';
 import { createArenaView } from '../views/arenaView.js';
 import type { Attempt } from '../../playback/attempts.js';
 import type { Frame } from '../frame.js';
 import type { System } from './system.js';
 
 /**
- * The ground: who holds what, the chalked edge of the thrower's reach, the cut
+ * The ground: who holds what, the chalked edges of the thrower's reach
+ * and, outside the circle, of where they may stand, the cut
  * the last knife made, drawn out from where it landed, and the piece it won
  * jumping out of the ground and dropping back in its new owner's colours.
  */
-export const createArenaSystem = (scene: Scene, playfield: TransformNode, radius: number): System<void> => {
-  const arena = createArenaView(scene, playfield, radius);
+export const createArenaSystem = (scene: Scene, playfield: TransformNode): System<void> => {
+  const arena = createArenaView(scene, playfield);
   // The chalked reach, kept until the thrower's ground or reach changes.
   let reach: { fields: unknown; playerId: string; reach: number; line: readonly LinePiece[] } | null = null;
   const reachOf = ({ state }: Frame): readonly LinePiece[] => {
     if (reach?.fields !== state.fields || reach.playerId !== state.playerId || reach.reach !== state.reach) {
       const own = state.fields.filter((field) => field.ownerId === state.playerId);
-      reach = { fields: state.fields, playerId: state.playerId, reach: state.reach, line: reachOutline(own, state.reach, state.arenaRadius) };
+      const slice = state.stand === 'around' ? sliceOutline(rimArcs(state.board, state.playerId), state.arenaRadius) : [];
+      reach = { fields: state.fields, playerId: state.playerId, reach: state.reach, line: [...reachOutline(own, state.reach, state.arenaRadius), ...slice] };
     }
     return reach.line;
   };
@@ -39,6 +43,7 @@ export const createArenaSystem = (scene: Scene, playfield: TransformNode, radius
   return {
     update: (frame) => {
       const { state, phase, settled } = frame;
+      arena.showRim(state.arenaRadius);
       arena.showFields(state.fields, state.alive);
       arena.showReach(state.showReach ? reachOf(frame) : null, state.playerColor);
       arena.showCut(

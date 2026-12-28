@@ -5,6 +5,7 @@ import type {
   PlayerId,
   Presence,
   Stance,
+  Stand,
   ThrowConfig,
 } from '@pocketknives/core';
 import type { Attempt } from '../playback/attempts.js';
@@ -56,6 +57,8 @@ export type StageSnapshot = {
   readonly hands: 1 | 2;
   readonly playerColor: string;
   readonly arenaRadius: number;
+  /** Where this match has players stand. */
+  readonly stand: Stand;
 };
 
 /**

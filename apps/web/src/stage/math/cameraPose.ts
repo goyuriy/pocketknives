@@ -78,7 +78,8 @@ const IN_THE_HEAD = 0.6;
 export const isInTheHead = (eye: Vec3, feet: Vec2): boolean =>
   Math.hypot(eye[0] - feet[0], eye[1] - feet[1], eye[2] - EYE_HEIGHT) < IN_THE_HEAD;
 
-const OVER_HEIGHT = 30;
+/** How high over the circle, for each metre of its radius: any size of circle fills the same share of the screen. */
+const OVER_HEIGHT = 3;
 const OVER_SETBACK = 4;
 /**
  * Behind the thrower: this far back and this high, a little over the free
@@ -162,7 +163,7 @@ export const cameraPose = (
       eye: [
         Math.cos(bearing) * (arenaRadius + OVER_SETBACK),
         Math.sin(bearing) * (arenaRadius + OVER_SETBACK),
-        OVER_HEIGHT,
+        arenaRadius * OVER_HEIGHT,
       ],
       focus: [0, 0, 0],
     };

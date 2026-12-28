@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { type BotLevel, type PlayerId } from '@pocketknives/core';
 import { GameScreen } from './GameScreen.js';
-import { FIRST_PLAN, matchFor, nextOrder, practiceGame, type MatchPlan, type PlannedMatch } from './match/matchPlan.js';
+import { FIRST_PLAN, FIRST_SHAPE, matchFor, nextOrder, practiceGame, type MatchPlan, type MatchShape, type PlannedMatch } from './match/matchPlan.js';
 import { levelOf } from './profile/profile.js';
 import { useProfile } from './profile/useProfile.js';
 import { LOBBY, type Route } from './route.js';
@@ -38,7 +38,7 @@ export const App = () => {
   const { profile } = profileState;
   const [plan, setPlan] = useState<MatchPlan>(FIRST_PLAN);
   const [match, setMatch] = useState<LocalMatch | null>(null);
-  const [onlineRounds, setOnlineRounds] = useState<number | null>(8);
+  const [onlineShape, setOnlineShape] = useState<MatchShape>({ ...FIRST_SHAPE, rounds: 8 });
   const { connection, tryAgain } = useRoom(route.at === 'room' ? route.code : null);
   const room = connection && connection.kind !== 'lost' ? connection.session : null;
   const { table, state: roomState } = useTableOf(room);
@@ -92,7 +92,7 @@ export const App = () => {
     if (at.at !== 'room') return null;
     if (room && table && roomState) {
       return (
-        <RoomTable code={at.code} session={room} state={roomState} table={table} profile={profileState} rounds={onlineRounds} onRounds={setOnlineRounds} onBack={leave} />
+        <RoomTable code={at.code} session={room} state={roomState} table={table} profile={profileState} shape={onlineShape} onShape={(changed) => setOnlineShape((before) => ({ ...before, ...changed }))} onBack={leave} />
       );
     }
     return connection?.kind === 'lost' ? (

@@ -4,7 +4,8 @@ import { isUnlocked, KNIVES } from '../throw/knives.js';
 import { stickVerdict, throwFromImpact } from '../throw/stick.js';
 import { isThrow, swingLaunch, thrownHeading } from '../throw/swing.js';
 import { resolveThrow } from '../rules/cut.js';
-import { isOnOwnLand } from '../rules/standing.js';
+import { isRadius } from '../rules/board.js';
+import { footingFor } from '../rules/footing.js';
 import { nextLivePlayer, survivors } from '../rules/turn.js';
 import type { Command, Stamp } from './commands.js';
 import type { GameEvent } from './events.js';
@@ -26,6 +27,7 @@ export type Rejection =
   | 'knife_locked'
   | 'match_under_way'
   | 'too_few_players'
+  | 'no_such_circle'
   | 'sandbox_only';
 
 export type Applied =
@@ -92,14 +94,15 @@ export const applyCommand = (state: GameState, command: Command, stamp: Stamp): 
     }
     case 'newMatch': {
       if (command.players.length < 2) return reject('too_few_players');
+      if (command.radius !== undefined && !isRadius(command.radius)) return reject('no_such_circle');
       const kept = <T>(read: (player: PlayerState) => T): Record<PlayerId, T> =>
         Object.fromEntries(command.players.flatMap((id) => (state.players[id] ? [[id, read(state.players[id]!)]] : [])));
       return {
         ok: true,
         state: createGame({
           players: command.players,
-          radius: state.match.board.radius,
-          rules: command.rules ?? state.match.rules,
+          radius: command.radius ?? state.match.board.radius,
+          rules: { ...(command.rules ?? state.match.rules), ...(command.stand ? { stand: command.stand } : {}) },
           settings: { ...state.settings, ...(command.rounds === undefined ? {} : { rounds: command.rounds }) },
           knives: kept((player) => player.knifeId),
           skills: kept((player) => player.skills),
@@ -153,8 +156,8 @@ const applyThrow = (state: GameState, command: Extract<Command, { type: 'throw' 
   if (currentPlayer(state) !== command.playerId) return reject('not_your_turn');
   const config = throwConfigFor(state, command.playerId);
   if (!isThrow(command.intent, config)) return reject('not_a_throw');
-  // Feet on your own ground when you let go; the arm may reach over the border.
-  if (!isOnOwnLand(match.board, command.playerId, command.stance.feet)) return reject('off_your_ground');
+  // Feet where the match has you stand when you let go; the arm may reach over the line.
+  if (!footingFor(match.rules).allows(match.board, command.playerId, command.stance.feet)) return reject('off_your_ground');
 
   const { stance, intent } = command;
   const from = releasePoint(stance.feet, thrownHeading(stance.facing, intent, config));

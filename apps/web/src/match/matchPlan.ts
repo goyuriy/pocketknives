@@ -3,27 +3,45 @@ import {
   createGame,
   longHandsAt,
   MATCH_RULES,
+  RADIUS_RANGE,
   SEAT_NAMES,
   type BotLevel,
   type GameState,
   type PlayerId,
+  type Stand,
 } from '@pocketknives/core';
 
-export const ARENA_RADIUS = 10;
+/** What is played, whoever plays it and wherever: the circle, where people stand, and how long it goes on. */
+export type MatchShape = {
+  /** Throws each; null plays to the last one standing. */
+  readonly rounds: number | null;
+  /** How big the circle is, metres from the middle to the rim. */
+  readonly radius: number;
+  readonly stand: Stand;
+};
+
+export const FIRST_SHAPE: MatchShape = { rounds: 5, radius: 10, stand: 'inside' };
+
+/** The sizes a circle can be set to, half a metre at a time. */
+export const RADII = { ...RADIUS_RANGE, step: 0.5 } as const;
+
+/** The ways to stand a match can be set to. */
+export const STAND_CHOICES: readonly { readonly stand: Stand; readonly name: string; readonly about: string }[] = [
+  { stand: 'inside', name: 'In the circle', about: 'On your own ground' },
+  { stand: 'around', name: 'Round the outside', about: 'Each at their own slice' },
+];
 
 /** A match to be played on this one screen. */
-export type MatchPlan = {
+export type MatchPlan = MatchShape & {
   /** `bots`: one person against bots. `pass`: everyone on this screen, handing it round. */
   readonly kind: 'bots' | 'pass';
   /** How many are playing, 2 to 4. */
   readonly players: number;
   /** How well the bots play. */
   readonly level: BotLevel;
-  /** Goes each; null plays to the last one standing. */
-  readonly rounds: number | null;
 };
 
-export const FIRST_PLAN: MatchPlan = { kind: 'bots', players: 3, level: 'rookie', rounds: 5 };
+export const FIRST_PLAN: MatchPlan = { kind: 'bots', players: 3, level: 'rookie', ...FIRST_SHAPE };
 
 /** The lengths a match can be set to. */
 export const LENGTHS: readonly { readonly rounds: number | null; readonly name: string; readonly about: string }[] = [
@@ -54,8 +72,8 @@ export const matchFor = (plan: MatchPlan, self: Self): PlannedMatch => {
   return {
     game: createGame({
       players: seats,
-      radius: ARENA_RADIUS,
-      rules: MATCH_RULES,
+      radius: plan.radius,
+      rules: { ...MATCH_RULES, stand: plan.stand },
       settings: { rounds: plan.rounds },
       names: alone ? { ...all((seat) => BOT_NAMES[seat] ?? seat), [first!]: self.name } : {},
       knives: alone ? { [first!]: self.knifeId } : all(() => self.knifeId),
@@ -76,7 +94,7 @@ export const practiceGame = (self: Self): GameState => {
   const seats = SEAT_NAMES;
   return createGame({
     players: seats,
-    radius: ARENA_RADIUS,
+    radius: FIRST_SHAPE.radius,
     rules: MATCH_RULES,
     settings: { sandbox: true, passTurns: false },
     knives: { [seats[0]]: self.knifeId },

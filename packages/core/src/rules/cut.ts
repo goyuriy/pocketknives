@@ -16,6 +16,7 @@ export const DEFAULT_RULES: RuleSet = {
   // ground just past it — the yard game's own distance.
   reach: 1.5,
   victimKeepsMore: false,
+  stand: 'inside',
 };
 
 /**

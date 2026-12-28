@@ -1,4 +1,4 @@
-import type { PlayerId, RuleSet } from '../types.js';
+import type { PlayerId, RuleSet, Stand } from '../types.js';
 import type { ThrowIntent } from '../throw/swing.js';
 import type { GameSettings, SkillId } from './state.js';
 import type { Stance } from './stance.js';
@@ -22,12 +22,15 @@ export type Command =
   | { readonly type: 'introduce'; readonly playerId: PlayerId; readonly name: string; readonly level: number }
   /** Gives the turn up without throwing: a player who has gone, or has nothing to throw at. */
   | { readonly type: 'passTurn'; readonly playerId: PlayerId }
-  /** A fresh match, same table. The first listed throws first. `rounds` left out keeps the table's own. */
+  /** A fresh match, same table. The first listed throws first. What is left out stays as the table has it. */
   | {
       readonly type: 'newMatch';
       readonly players: readonly PlayerId[];
       readonly rules?: RuleSet;
       readonly rounds?: number | null;
+      /** How big the circle is, metres, within `RADIUS_RANGE`. */
+      readonly radius?: number;
+      readonly stand?: Stand;
     }
   // The sandbox only: working on the game rather than playing it.
   | { readonly type: 'configure'; readonly settings: Partial<Omit<GameSettings, 'sandbox'>> }

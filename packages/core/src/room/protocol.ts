@@ -1,7 +1,9 @@
 import type { PlayerId, RuleSet } from '../types.js';
 import type { ThrowIntent } from '../throw/swing.js';
 import { DEFAULT_CONFIG, type ThrowConfig } from '../throw/config.js';
+import { isRadius } from '../rules/board.js';
 import { DEFAULT_RULES } from '../rules/cut.js';
+import { isStand } from '../rules/footing.js';
 import type { Command } from '../game/commands.js';
 import type { GameEvent } from '../game/events.js';
 import type { Rejection } from '../game/apply.js';
@@ -134,16 +136,20 @@ export const parseCommand = (data: unknown): Command | null => {
     case 'chooseKnife':
       return isId(data.playerId) && isId(data.knifeId) ? { type: 'chooseKnife', playerId: data.playerId, knifeId: data.knifeId } : null;
     case 'newMatch': {
-      const { players, rules, rounds } = data;
+      const { players, rules, rounds, radius, stand } = data;
       if (!Array.isArray(players) || players.length < 1 || players.length > MAX_PLAYERS) return null;
       if (!players.every(isId) || new Set(players).size !== players.length) return null;
       if (rounds !== undefined && rounds !== null && !isRoundCount(rounds)) return null;
-      if (rules !== undefined && !matchesShape(rules, DEFAULT_RULES)) return null;
+      if (rules !== undefined && !(matchesShape(rules, DEFAULT_RULES) && isStand((rules as RuleSet).stand))) return null;
+      if (radius !== undefined && !isRadius(radius)) return null;
+      if (stand !== undefined && !isStand(stand)) return null;
       return {
         type: 'newMatch',
         players,
         ...(rules === undefined ? {} : { rules: rules as RuleSet }),
         ...(rounds === undefined ? {} : { rounds: rounds as number | null }),
+        ...(radius === undefined ? {} : { radius }),
+        ...(stand === undefined ? {} : { stand }),
       };
     }
     case 'introduce':

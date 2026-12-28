@@ -40,6 +40,7 @@ const snapshotOf = (game: GameUi, comfort: Comfort): StageSnapshot => ({
   hands: game.knife.hands,
   playerColor: colorOf(shownPlayer(game)),
   arenaRadius: game.board.radius,
+  stand: game.rules.stand,
 });
 
 /**

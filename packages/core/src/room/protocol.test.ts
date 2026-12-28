@@ -71,6 +71,12 @@ describe('parseClientMessage', () => {
     for (const message of broken) expect(parseClientMessage(message)).toBeNull();
   });
 
+  it('takes a circle’s size and a way to stand only when they are real ones', () => {
+    const asked = (extra: object) => parseClientMessage({ type: 'command', id: 6, command: { type: 'newMatch', players: ['Red', 'Blue'], ...extra } });
+    expect(asked({ radius: 7, stand: 'around' })).toMatchObject({ command: { radius: 7, stand: 'around' } });
+    for (const wrong of [{ radius: 900 }, { radius: '7' }, { stand: 'toString' }, { rules: { ...DEFAULT_RULES, stand: 'nowhere' } }]) expect(asked(wrong)).toBeNull();
+  });
+
   it('takes the sandbox’s whole tuning, but only in the shape the game has', () => {
     const configure = { type: 'command', id: 5, command: { type: 'configure', settings: { passTurns: false, throw: DEFAULT_CONFIG } } };
     expect(parseClientMessage(viaJson(configure))).toEqual(configure);

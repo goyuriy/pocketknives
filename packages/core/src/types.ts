@@ -65,6 +65,12 @@ export type Throw = {
   readonly direction: Vec2;
 };
 
+/**
+ * Where players stand to throw: `inside` the circle on their own ground, or
+ * `around` it, each outside the rim at their own slice.
+ */
+export type Stand = 'inside' | 'around';
+
 /** Tunable rules, kept out of the geometry so they can be balanced without touching it. */
 export type RuleSet = {
   /**
@@ -93,6 +99,8 @@ export type RuleSet = {
    * their side of the line, however big.
    */
   readonly victimKeepsMore: boolean;
+  /** Where players stand to throw. What that allows is `footingFor`'s to say. */
+  readonly stand: Stand;
 };
 
 /**
