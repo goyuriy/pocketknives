@@ -169,6 +169,7 @@ erDiagram
     number minSharedBorder
     number reach "how far past your ground you can draw"
     boolean victimKeepsMore "on in a match"
+    string stand "inside the circle, or around it"
   }
   ThrowRecord {
     number index
@@ -486,6 +487,7 @@ phone on the same Wi-Fi needs — unless `VITE_ROOM_SERVER` names another.
 | It… | Put it in |
 | --- | --- |
 | decides who owns land, whether a knife sticks, whose turn it is | `packages/core/src/rules` or `throw` — with a test |
+| is another way for players to stand | an entry in `FOOTINGS` (`core/rules/footing.ts`); the authority, walking and bots all ask it |
 | is something a player can ask for | a `Command` in `core/game/commands.ts`, handled in `applyCommand` |
 | is something everyone should be told about | a `GameEvent` |
 | bends a rule for one player (a skill) | `PlayerState.skills`, read through `rulesFor` |

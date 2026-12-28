@@ -140,6 +140,7 @@ A complete match: turn order shown, elimination moment, winner screen,
 one-tap rematch.
 - ✅ Setup (opponents, level, length, knife), rounds or last one standing,
   standings, callouts, results with experience, rematch, pause menu.
+- ✅ Two ways to stand, in the circle or round the outside, and a circle of 4 to 12 m.
 
 ### First three throws — 🔨 · A, R
 Teach point, draw and push inside the first minute, by playing: throw one

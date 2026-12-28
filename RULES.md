@@ -12,6 +12,8 @@ covered by a test in `packages/core/src/rules/cut.test.ts`.
 ## Setup
 
 The arena is a circle, divided into equal wedges — one per player, two to four.
+Its radius is chosen before the match, 4 to 12 m (`RADIUS_RANGE`), 10 unless
+changed.
 
 The circle is stored as a polygon with enough sides to read as round, so no rule
 ever needs a special case for curves. Wedges are cut from the arena's own
@@ -235,7 +237,21 @@ you back and makes every throw longer. A thin strip of land is a road as well as
 an asset. And your reach is measured from your ground, so every stretch of it
 pushes the reach out with it.
 
-Each turn starts in the middle of your largest piece, facing the centre of the
+**Or you stand round the outside.** A match can be set to `stand: 'around'`:
+nobody steps into the circle, and everyone throws in from outside the rim, each
+at their own slice, like people round a pie.
+
+- You may stand in a strip 0.2 to 1.8 m behind the rim, wherever your ground
+  runs up to it. The strip is chalked for whoever's go it is.
+- Lose some of your rim and you lose that place to stand. With none left (or
+  under half a metre) you may stand anywhere round the circle.
+- Everything else is the same: the knife must still land within reach of your
+  *ground*, not of your feet, and you are out when your ground is too thin to
+  stand on.
+
+> `footingFor` — [footing.ts](packages/core/src/rules/footing.ts), `rimArcs`, `isAtOwnSlice` — [around.ts](packages/core/src/rules/around.ts)
+
+In the circle, each turn starts in the middle of your largest piece, facing the centre of the
 circle. If the ground under your feet is taken, you are put back home.
 
 **Controls.**
@@ -543,6 +559,7 @@ every knife is the size of the real thing (the Thrower is 30 cm).
 | `minSharedBorder` | 0.05 | Shortest stretch of border that counts as a real connection. Stops a claim resolving on a single touching corner. |
 | `reach` | 1.5 | Furthest a knife may land from your own ground and still draw a line, metres: an arm and a lean. |
 | `victimKeepsMore` | off; on in a match | When both halves of a cut field touch the thrower, whether the victim keeps the bigger one. |
+| `stand` | `inside` | Where players stand: `inside` on their own ground, or `around` the rim at their own slice. |
 
 Everything about the throw lives in one file:
 [config.ts](packages/core/src/throw/config.ts). The sandbox exposes it as live
