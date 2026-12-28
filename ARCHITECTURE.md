@@ -423,9 +423,12 @@ Round it:
 - `apps/server` is a plain [`ws`](https://github.com/websockets/ws) server:
   a socket opened on `/rooms/<code>` joins that room, its text goes to the
   host, the host's replies go back down the sockets they are for. Rooms are
-  made by the first to open the link and forgotten when the last one leaves.
-  It adds only what a public socket needs — a size cap on messages, the usual
-  ping/pong heartbeat, a cap on rooms — and decides nothing. No game framework:
+  made by the first to open the link and forgotten a minute after the last one
+  leaves.
+  It adds only what a public socket needs — a cap on how big and how many the
+  messages are (`allowance.ts`), the usual ping/pong heartbeat, a cap on rooms —
+  and decides nothing. Whatever one connection does wrong closes that
+  connection and nothing else. No game framework:
   the state, the protocol and the rules were already written and tested, so a
   framework's own state sync would have been a second copy of them.
 - `openWebSocketTransport` (web) is the same `Transport` the session already
@@ -469,7 +472,8 @@ phone on the same Wi-Fi needs — unless `VITE_ROOM_SERVER` names another.
 8. **Cosmetic physics never decides anything.** Havok bounces failed knives
    and keeps the walker off standing ones; who owns land is decided only by
    the core.
-9. **No classes anywhere.** Data is plain, behaviour is functions, and the
+9. **No classes**, but for the one React demands (`ui/FailSafe.tsx`, which
+   catches a broken render). Data is plain, behaviour is functions, and the
    few long-lived things (a view, a session, a system) are closures.
    *Checked by a test.*
 10. **Layers point one way.** The core knows nothing of the web; the web's pure
@@ -537,8 +541,8 @@ phone on the same Wi-Fi needs — unless `VITE_ROOM_SERVER` names another.
 - **The web's pure parts** — playback, the frame, poses, strides, the camera,
   the world clock — are tested the same way, with no browser.
 - **The room server is tested over real sockets** (`apps/server`): two
-  players in a room, a throw seen by both, rubbish survived, rooms kept apart
-  and forgotten when empty.
+  players in a room, a throw seen by both, rubbish survived, a flood hung up on,
+  rooms kept apart and forgotten when empty.
 - **Two screens play each other** through the loopback room
   (`session/netSession.test.ts`): a throw seen on the other screen, a
   rejection heard, a late joiner given the match, presence, the host handing on.
@@ -567,6 +571,7 @@ packages/core/src/                 pure, deterministic; no React, Babylon or bro
 apps/server/src/                   the room server: carries messages, decides nothing
   server.ts                        WebSockets (ws) on /rooms/<code>, heartbeat, limits
   rooms.ts                         rooms by code: made on first join, forgotten when empty
+  allowance.ts                     how many messages a connection may still send
   main.ts                          `pnpm rooms` — listens on PORT, 8787 by default
 
 apps/web/src/
