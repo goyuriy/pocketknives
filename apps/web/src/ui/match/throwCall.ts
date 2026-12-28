@@ -46,13 +46,14 @@ const driftNote = (drift: number): string => (Math.abs(drift) < NOTICEABLE_DRIFT
  */
 export const throwCall = (
   { verdict, outcome, intent }: Attempt,
-  { arenaArea, nameOf, knockedOut }: { arenaArea: number; nameOf: (playerId: PlayerId) => string; knockedOut: boolean },
+  { arenaArea, nameOf, knockedOut, you }: { arenaArea: number; nameOf: (playerId: PlayerId) => string; knockedOut: boolean; you: PlayerId | null },
 ): ThrowCall => {
   const drift = driftNote(intent.drift);
   if (!verdict.stuck) return { headline: 'No stick', why: NOT_STUCK[verdict.outcome as Exclude<StickOutcome, 'stuck'>] + drift, mood: 'missed' };
   if (!outcome || outcome.kind === 'miss') return { headline: 'Stuck', why: `${outcome ? MISSED[outcome.reason] : 'Nothing to cut'}${drift}`, mood: 'stuck' };
   const share = `+${((outcome.gainedArea / arenaArea) * 100).toFixed(outcome.gainedArea / arenaArea < 0.1 ? 1 : 0)}%`;
+  const yours = outcome.victimId === you;
   return knockedOut
-    ? { headline: `${nameOf(outcome.victimId)} is out!`, why: `${share}, and no ground left to stand on`, mood: 'out' }
-    : { headline: share, why: `Taken from ${nameOf(outcome.victimId)}`, mood: 'won' };
+    ? { headline: yours ? 'You are out!' : `${nameOf(outcome.victimId)} is out!`, why: `${share}, and no ground left to stand on`, mood: 'out' }
+    : { headline: share, why: `Taken from ${yours ? 'you' : nameOf(outcome.victimId)}`, mood: 'won' };
 };

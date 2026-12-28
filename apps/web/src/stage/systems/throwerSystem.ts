@@ -16,7 +16,8 @@ import { rateAt, RELEASE_SLOW_MOTION } from '../../playback/releaseTimeline.js';
 import type { Stage } from '../engine/createStage.js';
 import { easeToward, RESTING_ARM, stepArm } from '../math/armMotion.js';
 import { bodyPose, gripOffset, READY_SWING, releasePointFor, STANDING, swingForDraw, type BodyPose, type Stride } from '../math/bodyPose.js';
-import { bladeDirection } from '../math/coords.js';
+import { isInTheHead } from '../math/cameraPose.js';
+import { bladeDirection, fromWorld } from '../math/coords.js';
 import { springAt, stepHeadingSpring, stepSpring, type Spring, type SpringTuning } from '../math/spring.js';
 import { paceFor, strideFor } from '../math/stride.js';
 import { lookOf } from '../math/looks.js';
@@ -241,6 +242,9 @@ export const createThrowerSystem = (
         motion.shown,
       );
 
+      const eye = scene.activeCamera?.position;
+      const outside = frame.outside || !eye || !isInTheHead(fromWorld([eye.x, eye.y, eye.z]), feet);
+
       // The rigged character is the thrower in every view once it has loaded —
       // through their own eyes, only the arms — and the knife goes in its
       // hand. Until then the drawn body stands in.
@@ -254,14 +258,14 @@ export const createThrowerSystem = (
         color: state.playerColor,
         look: lookOf(state.playerId),
         visible: true,
-        firstPerson: !frame.outside,
+        firstPerson: !outside,
       });
       body.show(held(pose, inHand, heading, gripOffset(spec)), {
         spec,
         hands: state.hands,
         heading,
         sleeve: state.playerColor,
-        head: frame.outside,
+        head: outside,
         drawn: inHand === null,
       }, !frame.released || frame.handingOff);
 

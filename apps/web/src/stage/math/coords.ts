@@ -16,6 +16,9 @@ export const PLAYFIELD_TILT = -Math.PI / 2;
 /** Game coordinates to world coordinates: the same tilt, applied by hand. */
 export const toWorld = ([x, y, z]: Vec3): Vec3 => [x, z, -y];
 
+/** World coordinates back to game coordinates. */
+export const fromWorld = ([x, y, z]: Vec3): Vec3 => [x, -z, y];
+
 /** A rotation as `[x, y, z, w]`, the component order every engine accepts. */
 export type Quat = readonly [number, number, number, number];
 

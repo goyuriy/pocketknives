@@ -8,6 +8,7 @@ import {
   eyeLocks,
   fieldOfView,
   isCameraView,
+  isInTheHead,
 } from './cameraPose.js';
 import { EYE_HEIGHT } from './bodyPose.js';
 
@@ -51,6 +52,14 @@ describe('cameraPose', () => {
     const pose = cameraPose([0, -8], true, 10, Math.PI / 2);
     expect(pose.eye[2]).toBeGreaterThan(20);
     expect(pose.focus).toEqual([0, 0, 0]);
+  });
+});
+
+describe('isInTheHead', () => {
+  it('holds for the thrower’s own view, and not on the way down to it', () => {
+    const { eye } = cameraPose([2, -8], false, 10, 1);
+    expect(isInTheHead(eye, [2, -8])).toBe(true);
+    expect(isInTheHead([eye[0], eye[1], eye[2] + 2], [2, -8])).toBe(false);
   });
 });
 

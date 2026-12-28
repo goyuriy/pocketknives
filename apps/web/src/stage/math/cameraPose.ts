@@ -67,6 +67,17 @@ export const eyeDip = (aspect: number, pitch = 0): number =>
  * puts the tops of both arms right under the lens.
  */
 const EYE_FORWARD = 0.1;
+/** How near the head the camera counts as inside it, metres. */
+const IN_THE_HEAD = 0.6;
+
+/**
+ * Whether a camera at `eye` is in the head of somebody standing at `feet`. Coming
+ * back down from over the circle it is their view well before it is there,
+ * and a thrower drawn as arms alone would be arms with nobody attached.
+ */
+export const isInTheHead = (eye: Vec3, feet: Vec2): boolean =>
+  Math.hypot(eye[0] - feet[0], eye[1] - feet[1], eye[2] - EYE_HEIGHT) < IN_THE_HEAD;
+
 const OVER_HEIGHT = 30;
 const OVER_SETBACK = 4;
 /**
