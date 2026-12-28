@@ -12,8 +12,8 @@ covered by a test in `packages/core/src/rules/cut.test.ts`.
 ## Setup
 
 The arena is a circle, divided into equal wedges — one per player, two to four.
-Its radius is chosen before the match, 4 to 12 m (`RADIUS_RANGE`), 10 unless
-changed.
+Its radius is chosen before the match, 4 to 12 m (`RADIUS_RANGE`), 7 unless
+changed (`USUAL_RADIUS`).
 
 The circle is stored as a polygon with enough sides to read as round, so no rule
 ever needs a special case for curves. Wedges are cut from the arena's own
@@ -243,6 +243,8 @@ at their own slice, like people round a pie.
 
 - You may stand in a strip 0.2 to 1.8 m behind the rim, wherever your ground
   runs up to it. The strip is chalked for whoever's go it is.
+- You go round at a jog, 5 m a second; in the circle you walk, at 3
+  (`WALK_SPEED`).
 - Lose some of your rim and you lose that place to stand. With none left (or
   under half a metre) you may stand anywhere round the circle.
 - Everything else is the same: the knife must still land within reach of your
@@ -550,7 +552,7 @@ they kill whole classes of bug before they appear.
 ## Tunable constants
 
 In `RuleSet` — kept out of the geometry so they can be balanced without touching
-it. Values are in metres: the arena's radius is 10 m, a thrower is 1.75 m tall, and
+it. Values are in metres: the arena's radius is 7 m unless changed, a thrower is 1.75 m tall, and
 every knife is the size of the real thing (the Thrower is 30 cm).
 
 | Name | Default | Meaning |

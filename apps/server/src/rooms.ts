@@ -1,4 +1,4 @@
-import { createGame, createRoomHost, MATCH_RULES, SEAT_NAMES, type GameState, type RoomHost } from '@pocketknives/core';
+import { createGame, createRoomHost, MATCH_RULES, SEAT_NAMES, USUAL_RADIUS, type GameState, type RoomHost } from '@pocketknives/core';
 
 /** The fewest and the most players a room's match is laid out for. */
 export const MIN_SEATS = 2;
@@ -21,7 +21,7 @@ const ROOM_ROUNDS = 8;
 
 /** The match a new room is laid for: a real one — turns pass, nothing is tunable. */
 export const newRoomGame = (seats: number): GameState =>
-  createGame({ players: SEAT_NAMES.slice(0, seats), rules: MATCH_RULES, settings: { rounds: ROOM_ROUNDS } });
+  createGame({ players: SEAT_NAMES.slice(0, seats), radius: USUAL_RADIUS, rules: MATCH_RULES, settings: { rounds: ROOM_ROUNDS } });
 
 /** How long an empty room is kept, milliseconds: long enough for everyone's phone to lose signal at once and come back. */
 export const KEEP_EMPTY = 60_000;

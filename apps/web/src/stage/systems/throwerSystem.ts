@@ -10,7 +10,7 @@ import {
 } from '@pocketknives/core';
 import { handSway } from '../../input/handSway.js';
 import { turnedFacing } from '../../input/turn.js';
-import { walkStep, type WalkInput } from '../../input/walk.js';
+import { WALK_SPEED, walkStep, type WalkInput } from '../../input/walk.js';
 import { rateAt, RELEASE_SLOW_MOTION } from '../../playback/releaseTimeline.js';
 import type { Stage } from '../engine/createStage.js';
 import { easeToward, RESTING_ARM, stepArm } from '../math/armMotion.js';
@@ -100,7 +100,7 @@ export const createThrowerSystem = (
   // Whose ground the thrower was last put on — a new turn puts them on their own.
   let placedFor: string | null = null;
   // The ground the feet may walk this instant; null while they stay planted.
-  let walkable: { readonly board: Board; readonly playerId: PlayerId; readonly footing: Footing } | null = null;
+  let walkable: { readonly board: Board; readonly playerId: PlayerId; readonly footing: Footing; readonly speed: number } | null = null;
   // Where the thrower stands on this screen: `stance` itself when they play here, or where another screen has them.
   let standing: Stance = stance.current;
   // Whether the thrower was this screen's to move last frame.
@@ -125,7 +125,7 @@ export const createThrowerSystem = (
     if (!walkable || hand().draw !== null) return;
     const seconds = engine.getTimeStep() / 1000;
     const { feet, facing } = stance.current;
-    const walked = walker.step(feet, walkStep(feet, walk(), facing, seconds), seconds);
+    const walked = walker.step(feet, walkStep(feet, walk(), facing, seconds, walkable.speed), seconds);
     const allowed = walkable.footing.keep(walkable.board, walkable.playerId, feet, walked);
     if (allowed[0] !== walked[0] || allowed[1] !== walked[1]) walker.place(allowed);
     stance.current = { ...stance.current, feet: allowed };
@@ -179,7 +179,7 @@ export const createThrowerSystem = (
       else if (told) standing = glide(standing, { ...told.stance, facing: told.stance.facing - told.aim }, GLIDE_RATE, seconds);
       places.set(state.playerId, standing);
       // Only the player whose go it is walks the thrower, and only from their own screen.
-      walkable = planted || !state.yourTurn ? null : { board: state.board, playerId: state.playerId, footing };
+      walkable = planted || !state.yourTurn ? null : { board: state.board, playerId: state.playerId, footing, speed: WALK_SPEED[state.stand] };
 
       // Where the feet went since the last frame — walking happens in the
       // fixed physics steps before it, however many there were.

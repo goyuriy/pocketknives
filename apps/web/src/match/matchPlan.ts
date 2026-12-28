@@ -5,6 +5,7 @@ import {
   MATCH_RULES,
   RADIUS_RANGE,
   SEAT_NAMES,
+  USUAL_RADIUS,
   type BotLevel,
   type GameState,
   type PlayerId,
@@ -20,7 +21,7 @@ export type MatchShape = {
   readonly stand: Stand;
 };
 
-export const FIRST_SHAPE: MatchShape = { rounds: 5, radius: 10, stand: 'inside' };
+export const FIRST_SHAPE: MatchShape = { rounds: 5, radius: USUAL_RADIUS, stand: 'inside' };
 
 /** The sizes a circle can be set to, half a metre at a time. */
 export const RADII = { ...RADIUS_RANGE, step: 0.5 } as const;

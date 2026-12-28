@@ -1,4 +1,4 @@
-import type { Vec2 } from '@pocketknives/core';
+import type { Stand, Vec2 } from '@pocketknives/core';
 
 /**
  * Which way the player wants to walk, relative to where they face.
@@ -14,8 +14,12 @@ export type WalkInput = {
 
 export const STANDING_STILL: WalkInput = { forward: 0, right: 0 };
 
-/** Walking pace, arena units per second: a few seconds to cross your own wedge. */
-export const WALK_SPEED = 3;
+/**
+ * How fast a player goes, metres a second, by where they stand. In the circle,
+ * a walk: a few seconds across their own ground. Round the outside, a jog:
+ * the way from one end of a slice to the other is longer, and nothing is on it.
+ */
+export const WALK_SPEED: Readonly<Record<Stand, number>> = { inside: 3, around: 5 };
 
 /**
  * Stick travel below which a stick counts as centred. Worn sticks rest a little
@@ -85,7 +89,7 @@ export const combineWalks = (...walks: readonly WalkInput[]): WalkInput => {
 };
 
 /** Where a walk takes the player's feet over `seconds`, facing `facing` (radians). */
-export const walkStep = (feet: Vec2, walk: WalkInput, facing: number, seconds: number, speed = WALK_SPEED): Vec2 => {
+export const walkStep = (feet: Vec2, walk: WalkInput, facing: number, seconds: number, speed: number): Vec2 => {
   const ahead: Vec2 = [Math.cos(facing), Math.sin(facing)];
   const right: Vec2 = [Math.sin(facing), -Math.cos(facing)];
   const distance = speed * seconds;
