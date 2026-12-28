@@ -5,12 +5,14 @@ import type { Stage } from './engine/createStage.js';
 import { frameOf, frameSeconds } from './frame.js';
 import { hitstopFor } from './math/shake.js';
 import { holdWorld, tickWorld, WORLD_START } from './math/worldClock.js';
-import type { HandInput, Live, StageSnapshot } from './snapshot.js';
+import type { HandInput, Live, Places, StageSnapshot, Whereabouts } from './snapshot.js';
 import { createArenaSystem } from './systems/arenaSystem.js';
+import { createBystandersSystem } from './systems/bystandersSystem.js';
 import { createCameraSystem } from './systems/cameraSystem.js';
 import { createKnivesSystem } from './systems/knivesSystem.js';
 import { createThrowerSystem } from './systems/throwerSystem.js';
 import { createYardSystem } from './systems/yardSystem.js';
+import { createCast } from './views/cast.js';
 
 export type Director = { readonly dispose: () => void };
 
@@ -25,6 +27,8 @@ export type DirectorInputs = {
   readonly turn: () => number;
   /** Where the thrower stands and faces. The thrower system moves the feet; the controls turn the facing. */
   readonly stance: Live<Stance>;
+  /** Where the players on other screens are, and the bots. */
+  readonly whereabouts: Whereabouts;
   /** Where impacts are heard. */
   readonly sound: ImpactSound;
 };
@@ -45,14 +49,17 @@ export type DirectorInputs = {
  *
  * Effectful: owns the systems and registers itself on the render loop.
  */
-export const createDirector = (stage: Stage, { read, hand, walk, turn, stance, sound }: DirectorInputs): Director => {
+export const createDirector = (stage: Stage, { read, hand, walk, turn, stance, whereabouts, sound }: DirectorInputs): Director => {
   const { scene, playfield, shadows, engine } = stage;
   const first = read();
 
+  const places: Places = new Map();
+  const cast = createCast(scene, shadows);
   const yard = createYardSystem(stage);
   const arena = createArenaSystem(scene, playfield, first.arenaRadius);
   const knives = createKnivesSystem(scene, playfield, shadows, sound);
-  const thrower = createThrowerSystem(stage, first.config.flight.gravity, { hand, walk, turn, stance });
+  const thrower = createThrowerSystem(stage, first.config.flight.gravity, { hand, walk, turn, stance, whereabouts, places, cast });
+  const bystanders = createBystandersSystem(cast, places);
   const camera = createCameraSystem(scene, engine);
   let world = WORLD_START;
 
@@ -66,13 +73,15 @@ export const createDirector = (stage: Stage, { read, hand, walk, turn, stance, s
     // The blow lands: the world holds still for a few frames, then the view shakes.
     world = impact ? holdWorld(ticked.clock, now, hitstopFor(impact.kind, impact.weight)) : ticked.clock;
     const where = thrower.update(frame);
+    bystanders.update(frame, { thrower: where });
     camera.update(frame, { thrower: where, impact });
   });
 
   return {
     dispose: () => {
       scene.onBeforeRenderObservable.remove(observer);
-      [yard, arena, knives, thrower, camera].forEach((system) => system.dispose());
+      [yard, arena, knives, thrower, bystanders, camera].forEach((system) => system.dispose());
+      cast.dispose();
     },
   };
 };

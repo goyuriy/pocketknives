@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
-  createGame,
   currentPlayer,
   DEFAULT_CONFIG,
   fieldOutlines,
   knifeById,
+  matchWinner,
   rulesFor,
   skillLevel,
   survivors,
   throwConfigFor,
-  type GameState,
+  type BotLevel,
   type PlayerId,
   type RoomRejection,
   type Stance,
@@ -17,22 +17,24 @@ import {
   type ThrowIntent,
 } from '@pocketknives/core';
 import { PLAYER_NAMES } from '../ui/theme.js';
-import { createLocalSession, type Session } from '../session/session.js';
+import type { Session } from '../session/session.js';
 import { shownBoard, shownThrow } from '../playback/throwPlayback.js';
 import { attemptOf, knivesOut } from '../playback/attempts.js';
 import { usePlayback } from './usePlayback.js';
+import { useBots } from './useBots.js';
 import { usePreferences } from './usePreferences.js';
+import { useWhereabouts } from './useWhereabouts.js';
 
-export const ARENA_RADIUS = 10;
+const NO_BOTS: Readonly<Record<PlayerId, BotLevel>> = {};
 
-/** The practice table the game opens on: everyone at one screen, the settings open to tuning. */
-const sandbox = (players: number): GameState =>
-  createGame({
-    players: PLAYER_NAMES.slice(0, players),
-    radius: ARENA_RADIUS,
-    // The sandbox keeps the turn with one player, to practise, until told otherwise.
-    settings: { sandbox: true, passTurns: false, throw: DEFAULT_CONFIG },
-  });
+export type GameOptions = {
+  /** The bots this screen plays, and how well. */
+  readonly bots?: Readonly<Record<PlayerId, BotLevel>>;
+  /** Nobody may play just now: a menu is up, or the screen is changing hands. */
+  readonly held?: boolean;
+  /** On a screen that is handed round, who has it; null when nobody has said yet. Left out, everybody here can play at any time. */
+  readonly holder?: PlayerId | null;
+};
 
 /**
  * The game as this screen sees it — the glue between the session and React.
@@ -43,10 +45,10 @@ const sandbox = (players: number): GameState =>
  * throw, which board and whose turn are on screen, and the rest is this
  * device's own choices (`usePreferences`).
  */
-export const useGame = (initialPlayers = 4, makeSession: () => Session = () => createLocalSession(sandbox(initialPlayers))) => {
-  const [session] = useState(makeSession);
+export const useGame = (session: Session, { bots = NO_BOTS, held = false, holder }: GameOptions = {}) => {
   const subscribe = useCallback((onChange: () => void) => session.subscribe(() => onChange()), [session]);
   const state = useSyncExternalStore(subscribe, session.state);
+  const table = useSyncExternalStore(subscribe, session.table);
 
   const preferences = usePreferences();
   const { playing, stopPlaying } = usePlayback(session, preferences.playbackScale);
@@ -58,8 +60,15 @@ export const useGame = (initialPlayers = 4, makeSession: () => Session = () => c
   const thrower: PlayerId = phase.kind === 'ready' ? currentPlayer(state) : phase.attempt.playerId;
   // Whether this screen may start a throw now: nothing is being shown, and the
   // player whose go it is plays here. Every control asks this one question.
-  const yourTurn = session.controls().includes(thrower);
-  const canThrow = phase.kind === 'ready' && yourTurn;
+  const here = session.controls().includes(thrower);
+  const winner = useMemo(() => matchWinner(state), [state]);
+  const over = winner !== null && phase.kind === 'ready';
+  // Somebody else's go to pick the screen up — once the throw before has been seen.
+  const waitingFor = holder !== undefined && phase.kind === 'ready' && winner === null && holder !== thrower ? thrower : null;
+  const yourTurn = here && !held && waitingFor === null;
+  const canThrow = phase.kind === 'ready' && yourTurn && winner === null;
+  const { whereabouts, hear } = useWhereabouts(session);
+  useBots(session, bots, phase.kind === 'ready' && !held, hear);
   const board = shownBoard(playing, now, state.match.board);
 
   // How far the arm is drawn while the button is down; null when it is not.
@@ -110,7 +119,19 @@ export const useGame = (initialPlayers = 4, makeSession: () => Session = () => c
   return {
     session,
     state,
-    /** Whether the player whose go it is plays at this screen — at a hotseat table always; in a room, on your turn. */
+    /** The room's table; null when the game is this browser's own. */
+    table,
+    /** Whether the player whose go it is plays at this screen, whether or not they may throw this instant. */
+    here,
+    /** Who has won, the moment it is decided — which is before the last throw has been shown. */
+    winner,
+    /** The match is won and the winning throw has been seen: time for the results. */
+    over,
+    /** Who the screen has to be handed to before the match goes on; null when it is in the right hands. */
+    waitingFor,
+    whereabouts,
+    nameOf: (playerId: PlayerId) => state.players[playerId]?.name ?? playerId,
+    /** Whether the player on show is this screen's to walk and turn: their go, played here, with nothing held up. */
     yourTurn,
     /** Whether a throw may start from this screen now: nothing is being shown, and it is the go of a player here. */
     canThrow,
@@ -136,7 +157,6 @@ export const useGame = (initialPlayers = 4, makeSession: () => Session = () => c
     config,
     knife: knifeById(knifeId),
     knifeId,
-    // No experience is kept yet, so every player is a new character: level 1.
     characterLevel: state.players[thrower]?.level ?? 1,
     draw,
     setDraw,

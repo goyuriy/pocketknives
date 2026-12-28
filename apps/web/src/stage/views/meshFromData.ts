@@ -9,6 +9,8 @@ import type { PaintedMesh } from '../math/yard/solids.js';
 export type MeshOptions = {
   /** Metres of ground one tile of the material's texture covers, laid flat in `x`–`y`. Left out, the mesh has no texture coordinates. */
   readonly tile?: number;
+  /** Texture coordinates outright, two a corner. */
+  readonly uvs?: readonly number[];
 };
 
 /** Hands engine-free triangles to the GPU as a mesh, with the corners' own colours when they have them. */
@@ -18,7 +20,7 @@ export const meshFromData = (
   data: MeshData | PaintedMesh,
   material: Material,
   parent: Node | null = null,
-  { tile }: MeshOptions = {},
+  { tile, uvs }: MeshOptions = {},
 ): Mesh => {
   const mesh = new Mesh(name, scene);
   const vertices = new VertexData();
@@ -27,6 +29,7 @@ export const meshFromData = (
   vertices.indices = new Uint32Array(data.indices);
   if ('colors' in data) vertices.colors = new Float32Array(data.colors);
   if (tile) vertices.uvs = flatUvs(data.positions, tile);
+  if (uvs) vertices.uvs = new Float32Array(uvs);
   vertices.applyToMesh(mesh);
   mesh.material = material;
   mesh.parent = parent;

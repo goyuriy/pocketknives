@@ -1,4 +1,5 @@
 import type { ImpactFeel } from '../stage/math/impactFeel.js';
+import { CUES, type CueName, type Sweep, type Tone } from './cues.js';
 import { impactVoice, type Noise, type Ring, type Thump } from './impactVoice.js';
 
 export type ImpactSound = {
@@ -9,6 +10,10 @@ export type ImpactSound = {
   readonly unlock: () => void;
   /** Plays the sound of an impact, now. Silent until unlocked. */
   readonly play: (feel: ImpactFeel) => void;
+  /** Plays one of the match's own sounds — see `cues.ts`. Silent until unlocked. */
+  readonly cue: (name: CueName) => void;
+  /** How loud everything is, 0 to 1. */
+  readonly setVolume: (volume: number) => void;
   readonly dispose: () => void;
 };
 
@@ -23,6 +28,16 @@ export type ImpactSound = {
 export const createImpactSound = (): ImpactSound => {
   let context: AudioContext | null = null;
   let noise: AudioBuffer | null = null;
+  let volume = 0.8;
+
+  /** Everything about to be played goes through one gain, at the volume set. Null while there is nothing to play it. */
+  const speaker = (): { audio: AudioContext; master: GainNode; buffer: AudioBuffer } | null => {
+    if (!context || context.state !== 'running' || !noise || volume <= 0) return null;
+    const master = context.createGain();
+    master.gain.value = volume;
+    master.connect(context.destination);
+    return { audio: context, master, buffer: noise };
+  };
 
   const ready = (): AudioContext | null => {
     if (context) return context;
@@ -39,16 +54,24 @@ export const createImpactSound = (): ImpactSound => {
       if (audio && audio.state === 'suspended') void audio.resume();
     },
     play: (feel) => {
-      const audio = context;
-      if (!audio || audio.state !== 'running' || !noise) return;
+      const out = speaker();
+      if (!out) return;
+      const { audio, master, buffer } = out;
       const voice = impactVoice(feel);
-      const master = audio.createGain();
-      master.gain.value = 0.8;
-      master.connect(audio.destination);
       const now = audio.currentTime;
       if (voice.thump) thump(audio, master, voice.thump, now);
-      voice.noises.forEach((burst) => noiseBurst(audio, master, noise!, burst, now));
+      voice.noises.forEach((burst) => noiseBurst(audio, master, buffer, burst, now));
       if (voice.ring) ring(audio, master, voice.ring, now);
+    },
+    cue: (name) => {
+      const out = speaker();
+      if (!out) return;
+      const { audio, master, buffer } = out;
+      CUES[name].tones?.forEach((note) => tone(audio, master, note, audio.currentTime));
+      CUES[name].sweeps?.forEach((air) => sweep(audio, master, buffer, air, audio.currentTime));
+    },
+    setVolume: (next) => {
+      volume = next;
     },
     dispose: () => {
       void context?.close();
@@ -107,6 +130,39 @@ const ring = (audio: AudioContext, into: AudioNode, { frequency, gain, seconds }
   wobble.start(now);
   tone.stop(now + seconds + 0.05);
   wobble.stop(now + seconds + 0.05);
+};
+
+const tone = (audio: AudioContext, into: AudioNode, { wave, from, to, gain, at, seconds }: Tone, now: number) => {
+  const start = now + at;
+  const voice = audio.createOscillator();
+  voice.type = wave;
+  voice.frequency.setValueAtTime(from, start);
+  voice.frequency.exponentialRampToValueAtTime(to, start + seconds);
+  voice.connect(envelope(audio, into, gain, start, seconds));
+  voice.start(start);
+  voice.stop(start + seconds + 0.02);
+};
+
+/** Air rushing past: noise through a band that slides, swelling in the middle. */
+const sweep = (audio: AudioContext, into: AudioNode, buffer: AudioBuffer, { from, to, gain, at, seconds }: Sweep, now: number) => {
+  const start = now + at;
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const band = audio.createBiquadFilter();
+  band.type = 'bandpass';
+  band.Q.value = 1.4;
+  band.frequency.setValueAtTime(from, start);
+  band.frequency.exponentialRampToValueAtTime(to, start + seconds);
+  const swell = audio.createGain();
+  swell.gain.setValueAtTime(0.0001, start);
+  swell.gain.exponentialRampToValueAtTime(gain, start + seconds * 0.35);
+  swell.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+  source.connect(band);
+  band.connect(swell);
+  swell.connect(into);
+  source.start(start);
+  source.stop(start + seconds + 0.02);
 };
 
 /** A quarter-second of white noise, reused as the raw material for every burst. */

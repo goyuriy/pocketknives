@@ -32,7 +32,7 @@ export const yardGround = (): PaintedMesh => {
       const [x, y] = [Math.cos(turn) * radius, Math.sin(turn) * radius];
       const patchy = 0.5 + 0.25 * Math.sin(x * 0.31 + 2) + 0.25 * Math.sin(y * 0.27 + x * 0.11);
       const color = mix(mix(GRASS, DRY_GRASS, patchy), EARTH, bareness([x, y]));
-      const shade = i === AROUND ? 1 : 0.96 + random() * 0.08;
+      const shade = i === AROUND || radius < 12 ? 1 : 0.96 + random() * 0.08;
       positions.push(x, y, 0);
       colors.push(color[0] * shade, color[1] * shade, color[2] * shade, 1);
       if (i < AROUND && ring + 1 < RINGS.length) {

@@ -47,8 +47,8 @@ export type CharacterFrame = {
   /** How fast the body is moving across the ground, and whether backwards. */
   readonly speed: number;
   readonly backwards: boolean;
-  /** Where the drawn arms would be; the character's reach for the same places. */
-  readonly pose: BodyPose;
+  /** Where the drawn arms would be; the character's reach for the same places. Null leaves the arms to the clips: someone standing about, empty-handed. */
+  readonly pose: BodyPose | null;
   readonly hands: 1 | 2;
   /** The player's colour, for the character's body. */
   readonly color: string;
@@ -71,7 +71,7 @@ export type CharacterView = {
   /**
    * Poses the character for this frame. Returns where the middle of the grip
    * sits in its throwing hand, in game coordinates, so the knife can be put
-   * there; null while it is not shown.
+   * there; null while it is not shown, or not throwing.
    */
   readonly show: (frame: CharacterFrame) => Vec3 | null;
   readonly dispose: () => void;
@@ -168,14 +168,20 @@ export const createCharacterView = (
       rig.root.computeWorldMatrix(true);
       for (const node of rig.root.getDescendants(false)) (node as TransformNode).computeWorldMatrix?.(true);
 
-      const handle = new Vector3(...toWorld(bladeDirection(frame.heading, frame.pose.bladeAngle)));
+      const { pose } = frame;
+      if (!pose) {
+        [rig.throwingHand, rig.otherHand].forEach(({ hand }) => hand.scaling.setAll(HAND_SCALE));
+        return null;
+      }
+
+      const handle = new Vector3(...toWorld(bladeDirection(frame.heading, pose.bladeAngle)));
       // The thrower's right: the throw's plane is square to it, and so are the palms.
       const across = new Vector3(...toWorld([Math.sin(frame.heading), -Math.cos(frame.heading), 0]));
-      const throwing = reachFor(rig.throwingArm, frame.pose.throwingArm);
+      const throwing = reachFor(rig.throwingArm, pose.throwingArm);
       reachArm(rig.throwingArm, throwing.target, throwing.pole);
       let grip = closeOnHandle(rig.throwingHand, handle, across);
       if (frame.hands === 1) {
-        const other = reachFor(rig.otherArm, frame.pose.otherArm);
+        const other = reachFor(rig.otherArm, pose.otherArm);
         reachArm(rig.otherArm, other.target, other.pole);
         // The free hand keeps the clip's own fingers, at the same cartoon size.
         rig.otherHand.hand.scaling.setAll(HAND_SCALE);
@@ -188,7 +194,7 @@ export const createCharacterView = (
       const apart = handle.normalizeToNew().scale(handSize(rig.otherHand) * HANDS_APART);
       reachArm(rig.throwingArm, withinBothReaches(rig, throwing.target, apart), throwing.pole);
       grip = closeOnHandle(rig.throwingHand, handle, across);
-      holdToo(rig, frame.pose, grip.add(apart), handle, across);
+      holdToo(rig, pose, grip.add(apart), handle, across);
       const middle = grip.add(apart.scale(0.5));
       return [middle.x, -middle.z, middle.y];
     },

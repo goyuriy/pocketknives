@@ -61,8 +61,9 @@ export const frameOf = (state: StageSnapshot, now: number, seconds: number, worl
   const landed = phase.kind === 'cutting' || phase.kind === 'resting';
   // Lift over the circle only once the impact has had its moment at eye level.
   const overhead = phase.kind === 'resting' || (phase.kind === 'cutting' && into >= IMPACT_BEAT);
-  const view = state.cameraView;
-  const lifted = view === 'eyes' ? overhead : view === 'arena';
+  // Somebody else's go is watched from behind them, not through their eyes.
+  const view = state.celebrating ? 'hero' : state.cameraView === 'eyes' && !state.yourTurn ? 'watch' : state.cameraView;
+  const lifted = view === 'eyes' || view === 'watch' ? overhead : view === 'arena';
   return {
     state,
     now,

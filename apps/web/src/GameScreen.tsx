@@ -1,40 +1,88 @@
-import { Stage } from './stage/Stage.js';
-import { SandboxHud } from './ui/SandboxHud.js';
-import { TuningPanel } from './ui/TuningPanel.js';
-import { RoomBar } from './ui/RoomBar.js';
-import { useGame } from './state/useGame.js';
-import { useRememberedFlag } from './ui/useRememberedFlag.js';
-import { useComfort } from './state/useComfort.js';
+import { useState } from 'react';
+import type { BotLevel, PlayerId } from '@pocketknives/core';
+import type { ProfileState } from './profile/useProfile.js';
 import type { Session } from './session/session.js';
+import { Stage } from './stage/Stage.js';
+import { useComfort } from './state/useComfort.js';
+import { useGame } from './state/useGame.js';
+import { useMatchReward } from './state/useMatchReward.js';
+import { DrawMeter } from './ui/DrawMeter.js';
+import { Coach } from './ui/match/Coach.js';
+import { HandOver } from './ui/match/HandOver.js';
+import { PauseMenu } from './ui/match/PauseMenu.js';
+import { Results } from './ui/match/Results.js';
+import { Standings } from './ui/match/Standings.js';
+import { ThrowCallout } from './ui/match/ThrowCallout.js';
+import { TurnBanner } from './ui/match/TurnBanner.js';
+import { PracticeTools } from './ui/practice/PracticeTools.js';
+import { colorOf } from './ui/theme.js';
 
-/** The room this screen has joined: its code, and the session that talks to it. */
-export type JoinedRoom = { readonly code: string; readonly session: Session };
+export type GameScreenProps = {
+  readonly kind: 'bots' | 'pass' | 'practice' | 'room';
+  readonly session: Session;
+  /** The bots this screen plays. */
+  readonly bots: Readonly<Record<PlayerId, BotLevel>>;
+  readonly profile: ProfileState;
+  /** Starts another match; null when that is somebody else's to do. */
+  readonly onAgain: (() => void) | null;
+  /** Back to a room's table; null when there is none, or it is somebody else's to do. */
+  readonly onTable: (() => void) | null;
+  readonly onLeave: () => void;
+  /** Something the player should know about the line to the room. */
+  readonly notice?: string | null;
+};
 
 /**
- * The game on screen: the stage, the HUD, and the tools for working on it.
- * At a room's table the session is the room's; otherwise `useGame` opens the
- * practice table in this browser.
+ * A match on screen: the stage, and over it who holds what, whose go it is,
+ * what the last throw did, and — when it is over — who won. The same screen
+ * whoever is playing and wherever the game is kept.
  */
-export const GameScreen = ({ room }: { room?: JoinedRoom }) => {
-  const game = useGame(4, room ? () => room.session : undefined);
+export const GameScreen = ({ kind, session, bots, profile, onAgain, onTable, onLeave, notice = null }: GameScreenProps) => {
   const comfort = useComfort();
-  // The tuning panel and sandbox controls, for working on the game rather
-  // than playing it. Hidden, the screen is just the game — as it always is in
-  // a room, where the match is a real one and nothing is tunable.
-  const [wantsDebug, setDebug] = useRememberedFlag('pocketknives.debug', true);
-  const debug = wantsDebug && !room;
+  const [menu, setMenu] = useState(false);
+  // On a shared screen, who has said they have it. Held between goes until the next one does.
+  const [holder, setHolder] = useState<PlayerId | null>(null);
+  const passing = kind === 'pass';
+  // In a room the others play on whatever is open here; on this screen alone, a menu stops the match.
+  const game = useGame(session, { bots, held: kind !== 'room' && menu, holder: passing ? holder : undefined });
+  const you = kind === 'bots' || kind === 'room' ? (session.controls()[0] ?? null) : null;
+  const earned = useMatchReward(session, you, profile);
+  const handingOver = passing && game.waitingFor !== null && !menu;
+  const experienced = profile.profile.played > 0 && kind !== 'practice';
 
   return (
-    <div className="app">
+    <div className="app match">
       <Stage game={game} comfort={comfort.comfort} />
-      {debug && <TuningPanel config={game.config} onChange={game.setTuning} />}
-      {!debug && !room && (
-        <button type="button" className="debug-toggle" onClick={() => setDebug(true)}>
-          Debug
-        </button>
+      <div className="hud">
+        <div className="hud-top">
+          <Standings game={game} />
+          {game.over ? <span /> : <TurnBanner game={game} />}
+          <button type="button" className="menu-button" onClick={() => setMenu(true)} aria-label="Menu">
+            <span />
+            <span />
+            <span />
+          </button>
+        </div>
+        <ThrowCallout game={game} />
+        {notice && <p className="notice">{notice}</p>}
+        {kind === 'practice' && <PracticeTools game={game} />}
+        <div className="hud-bottom">
+          <Coach game={game} experienced={experienced} />
+          {game.canThrow && <DrawMeter draw={game.draw} pitch={game.pitch} config={game.config} color={colorOf(game.currentPlayer)} />}
+        </div>
+      </div>
+      {handingOver && (
+        <HandOver
+          playerId={game.waitingFor!}
+          name={game.nameOf(game.waitingFor!)}
+          first={game.state.throws.length === 0}
+          onReady={() => setHolder(game.waitingFor)}
+        />
       )}
-      <RoomBar game={game} room={room?.code ?? null} />
-      <SandboxHud game={game} comfort={comfort} debug={debug} onHideDebug={() => setDebug(false)} />
+      {game.over && kind !== 'practice' && !menu && (
+        <Results game={game} you={you} earned={earned} onAgain={onAgain} onTable={onTable} onLeave={onLeave} />
+      )}
+      {menu && <PauseMenu comfort={comfort} online={kind === 'room'} onResume={() => setMenu(false)} onLeave={onLeave} />}
     </div>
   );
 };

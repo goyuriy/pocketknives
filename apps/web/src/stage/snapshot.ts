@@ -3,6 +3,8 @@ import type {
   FieldOutline,
   KnifeSpec,
   PlayerId,
+  Presence,
+  Stance,
   ThrowConfig,
 } from '@pocketknives/core';
 import type { Attempt } from '../playback/attempts.js';
@@ -24,6 +26,8 @@ export type StageSnapshot = {
   readonly comfort: Comfort;
   readonly board: Board;
   readonly fields: readonly FieldOutline[];
+  /** Everyone in the match, out of it or not, in the order they throw. */
+  readonly players: readonly PlayerId[];
   readonly alive: readonly PlayerId[];
   /**
    * The throw being played back, if any. The stage works out from this and the
@@ -37,6 +41,8 @@ export type StageSnapshot = {
   readonly playerId: PlayerId;
   /** Whether that player plays at this screen. Someone else's thrower is not this screen's to walk or turn. */
   readonly yourTurn: boolean;
+  /** The match is over and this is its winner: seen from the front, having their moment. */
+  readonly celebrating: boolean;
   /** How far past their own ground the thrower can reach to draw a line. */
   readonly reach: number;
   /** Whether that reach is chalked on the ground. */
@@ -58,6 +64,12 @@ export type StageSnapshot = {
  * can hand one straight over, without the engine side knowing React.
  */
 export type Live<T> = { current: T };
+
+/** Where each player was last seen standing, remembered between turns by the systems that walk them. */
+export type Places = Map<PlayerId, Stance>;
+
+/** Where a player on another screen — or a bot — says they are; null when nothing has been heard. */
+export type Whereabouts = (playerId: PlayerId) => Presence | null;
 
 /**
  * The player's hand as the pointer has it right now — read every frame, and

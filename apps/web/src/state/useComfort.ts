@@ -10,9 +10,11 @@ export type Comfort = {
   readonly shake: number;
   /** How wide the view is, as a share of the designed field of view. Wider is calmer for many. */
   readonly view: number;
+  /** How loud the game is, 0 to 1. */
+  readonly volume: number;
 };
 
-export const DESIGNED_COMFORT: Comfort = { shake: 1, view: 1 };
+export const DESIGNED_COMFORT: Comfort = { shake: 1, view: 1, volume: 0.8 };
 
 /** The narrowest and widest the view can be set, as shares of the designed field of view. */
 export const VIEW_RANGE = { min: 0.85, max: 1.3 } as const;
@@ -21,8 +23,9 @@ export const VIEW_RANGE = { min: 0.85, max: 1.3 } as const;
 export const useComfort = () => {
   const [shake, setShake] = useRememberedNumber('pocketknives.comfort.shake', DESIGNED_COMFORT.shake, 0, 1);
   const [view, setView] = useRememberedNumber('pocketknives.comfort.view', DESIGNED_COMFORT.view, VIEW_RANGE.min, VIEW_RANGE.max);
-  const comfort = useMemo<Comfort>(() => ({ shake, view }), [shake, view]);
-  return { comfort, setShake, setView };
+  const [volume, setVolume] = useRememberedNumber('pocketknives.comfort.volume', DESIGNED_COMFORT.volume, 0, 1);
+  const comfort = useMemo<Comfort>(() => ({ shake, view, volume }), [shake, view, volume]);
+  return { comfort, setShake, setView, setVolume };
 };
 
 export type ComfortState = ReturnType<typeof useComfort>;

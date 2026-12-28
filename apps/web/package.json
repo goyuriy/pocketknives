@@ -16,6 +16,8 @@
     "@babylonjs/core": "^9.28.0",
     "@babylonjs/havok": "^1.3.14",
     "@babylonjs/loaders": "^9.28.0",
+    "@fontsource-variable/rubik": "^6.0.0",
+    "@fontsource/caveat-brush": "^6.0.0",
     "@pocketknives/core": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"

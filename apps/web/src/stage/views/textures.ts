@@ -1,4 +1,5 @@
 import type { Scene } from '@babylonjs/core/scene';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { seededRandom } from '@pocketknives/core';
 
@@ -28,7 +29,7 @@ const earth: Painter = (pen, random) => {
     const dark = random() < 0.5;
     wrapped(pen, random() * TILE, random() * TILE, radius, (x, y) => {
       const patch = pen.createRadialGradient(x, y, 0, x, y, radius);
-      patch.addColorStop(0, dark ? 'rgba(120,96,74,0.12)' : 'rgba(255,252,244,0.2)');
+      patch.addColorStop(0, dark ? 'rgba(120,96,74,0.06)' : 'rgba(255,252,244,0.12)');
       patch.addColorStop(1, 'rgba(200,180,160,0)');
       pen.fillStyle = patch;
       pen.fillRect(x - radius, y - radius, radius * 2, radius * 2);
@@ -92,6 +93,9 @@ const paintedOnce = (name: string, painter: Painter, seed: number, alpha: boolea
     if (known) return known;
     const texture = new DynamicTexture(name, { width: TILE, height: TILE }, scene, true);
     painter(texture.getContext() as unknown as CanvasRenderingContext2D, seededRandom(seed));
+    // A canvas texture is clamped at its edges unless told to tile.
+    texture.wrapU = Texture.WRAP_ADDRESSMODE;
+    texture.wrapV = Texture.WRAP_ADDRESSMODE;
     texture.hasAlpha = alpha;
     texture.update();
     texture.anisotropicFilteringLevel = 8;

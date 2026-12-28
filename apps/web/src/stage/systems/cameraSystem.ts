@@ -49,11 +49,12 @@ export const createCameraSystem = (scene: Scene, engine: Engine): System<void, C
       const shake: ShakeAngles = [yaw * comfort.shake, tilt * comfort.shake, roll * comfort.shake];
       camera.setViewScale(comfort.view);
       camera.follow(
-        cameraPose(thrower.feet, frame.overhead, frame.state.arenaRadius, thrower.viewHeading, dip, frame.view, thrower.hand),
+        cameraPose(thrower.feet, frame.overhead, frame.state.arenaRadius, thrower.viewHeading, dip, frame.view, thrower.hand, engine.getAspectRatio(scene.activeCamera!)),
         cameraEaseRate(frame.lifted),
         seconds,
         (distance) => eyeLocks(frame.lifted, distance),
         shake,
+        `${frame.view}/${frame.lifted}/${frame.state.playerId}`,
       );
     },
     dispose: () => camera.dispose(),

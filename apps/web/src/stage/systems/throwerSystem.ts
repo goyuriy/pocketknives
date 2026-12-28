@@ -19,11 +19,18 @@ import { bodyPose, gripOffset, READY_SWING, releasePointFor, STANDING, swingForD
 import { bladeDirection } from '../math/coords.js';
 import { springAt, stepHeadingSpring, stepSpring, type Spring, type SpringTuning } from '../math/spring.js';
 import { paceFor, strideFor } from '../math/stride.js';
-import type { HandInput, Live } from '../snapshot.js';
+import { lookOf } from '../math/looks.js';
+import { facingTowards, glide } from '../math/standing.js';
+import type { HandInput, Live, Places, Whereabouts } from '../snapshot.js';
 import { createBodyView } from '../views/bodyView.js';
-import { createCharacterView } from '../views/characterView.js';
+import type { Cast } from '../views/cast.js';
 import { createWalker } from '../views/walker.js';
 import type { System } from './system.js';
+
+/** How quickly a player on another screen slides to where they were last said to be, per second: a tenth of a second between tellings, smoothed over. */
+const GLIDE_RATE = 11;
+/** The same once they have thrown, when exactly where they stood is known. */
+const SETTLE_RATE = 24;
 
 /** How briskly the free arm rises to point, and drops again, per second. */
 const FREE_ARM_RATE = 9;
@@ -59,6 +66,11 @@ export type ThrowerInputs = {
   readonly turn: () => number;
   /** Where the thrower stands and faces. This system moves the feet and turns the body; the controls turn the facing too. */
   readonly stance: Live<Stance>;
+  /** Where a thrower who is not at this screen is. */
+  readonly whereabouts: Whereabouts;
+  /** Where everyone was last standing; the thrower's is kept up to date here. */
+  readonly places: Places;
+  readonly cast: Cast;
 };
 
 /**
@@ -79,17 +91,20 @@ export type ThrowerInputs = {
 export const createThrowerSystem = (
   stage: Stage,
   gravity: number,
-  { hand, walk, turn, stance }: ThrowerInputs,
+  { hand, walk, turn, stance, whereabouts, places, cast }: ThrowerInputs,
 ): System<ThrowerOut> => {
   const { scene, playfield, shadows, engine } = stage;
   const body = createBodyView(scene, playfield, shadows);
-  const character = createCharacterView(scene, shadows);
   const walker = createWalker(stage, gravity);
 
   // Whose ground the thrower was last put on — a new turn puts them on their own.
   let placedFor: string | null = null;
   // The ground the feet may walk this instant; null while they stay planted.
   let walkable: { readonly board: Board; readonly playerId: PlayerId } | null = null;
+  // Where the thrower stands on this screen: `stance` itself when they play here, or where another screen has them.
+  let standing: Stance = stance.current;
+  // Whether the thrower was this screen's to move last frame.
+  let mine = false;
   // Where the feet were when last drawn, for how far they walked since.
   let feetShown: Vec2 = stance.current.feet;
   let stride: Stride = STANDING;
@@ -120,40 +135,63 @@ export const createThrowerSystem = (
   return {
     update: (frame) => {
       const { state, phase, seconds, now, world } = frame;
-      const { aim, pitch, draw, look, viewFollowsAim } = hand();
+      const told = state.yourTurn ? null : whereabouts(state.playerId);
+      const { aim, pitch, draw, look, viewFollowsAim }: HandInput = state.yourTurn
+        ? hand()
+        : { aim: 0, pitch: told?.pitch ?? state.config.gesture.restingPitch, draw: phase.kind === 'ready' ? (told?.draw ?? null) : null };
+      // The controls turn the thrower between frames — once this stage has handed them the thrower.
+      if (state.yourTurn && mine && placedFor === state.playerId) standing = stance.current;
+      const handedOver = state.yourTurn && !mine;
+      mine = state.yourTurn;
 
       // Feet stay planted through a throw, and while the hand holds one.
       const planted = phase.kind !== 'ready' || draw !== null;
       if (!planted) {
-        // A new turn, or ground taken from under the thrower's feet: back home,
-        // in the middle of their ground, facing the centre of the circle.
-        if (placedFor !== state.playerId || !isOnOwnLand(state.board, state.playerId, stance.current.feet)) {
-          const feet = homeSpot(state.board, state.playerId) ?? stance.current.feet;
-          const facing = Math.hypot(feet[0], feet[1]) > 1e-6 ? Math.atan2(-feet[1], -feet[0]) : stance.current.facing;
-          stance.current = { feet, facing };
-          walker.place(feet);
+        // A new turn: where they were last standing. Ground taken from under
+        // their feet: back home, in the middle of what they have left, facing
+        // the centre of the circle.
+        const newTurn = placedFor !== state.playerId;
+        const last = newTurn ? places.get(state.playerId) : standing;
+        if (newTurn || !last || !isOnOwnLand(state.board, state.playerId, last.feet)) {
+          const keeps = last && isOnOwnLand(state.board, state.playerId, last.feet);
+          const feet = keeps ? last.feet : (homeSpot(state.board, state.playerId) ?? standing.feet);
+          const facing = facingTowards(feet, [0, 0], standing.facing);
+          standing = { feet, facing };
           placedFor = state.playerId;
           feetShown = feet;
+          if (state.yourTurn) walker.place(feet);
         }
         // Turning, for when nothing captures the mouse: the keys, or a cursor
         // held out at the edge of the screen pulling the body round after it.
-        if (state.yourTurn) stance.current = { ...stance.current, facing: turnedFacing(stance.current.facing, turn(), seconds) };
+        if (state.yourTurn) standing = { ...standing, facing: turnedFacing(standing.facing, turn(), seconds) };
       }
+      // Somebody new, already throwing — this screen has only just looked: they stand where they threw from.
+      if (phase.kind !== 'ready' && placedFor !== state.playerId) {
+        standing = phase.attempt.record.stance;
+        feetShown = standing.feet;
+        placedFor = state.playerId;
+      }
+      // The solid body was last wherever this screen last walked it.
+      if (handedOver) walker.place(standing.feet);
+      if (state.yourTurn) stance.current = standing;
+      else if (phase.kind !== 'ready') standing = glide(standing, phase.attempt.record.stance, SETTLE_RATE, seconds);
+      else if (told) standing = glide(standing, { ...told.stance, facing: told.stance.facing - told.aim }, GLIDE_RATE, seconds);
+      places.set(state.playerId, standing);
       // Only the player whose go it is walks the thrower, and only from their own screen.
       walkable = planted || !state.yourTurn ? null : { board: state.board, playerId: state.playerId };
 
       // Where the feet went since the last frame — walking happens in the
       // fixed physics steps before it, however many there were.
-      const stepped: [Vec2, Vec2] = [feetShown, stance.current.feet];
-      feetShown = stance.current.feet;
-      const feet = stance.current.feet;
-      const viewHeading = stance.current.facing - (viewFollowsAim ? aim : 0);
+      const stepped: [Vec2, Vec2] = [feetShown, standing.feet];
+      feetShown = standing.feet;
+      const feet = standing.feet;
+      const viewHeading = standing.facing - (viewFollowsAim ? aim : 0);
       // Where the hand points: the aim, with its own waver, which is thrown as
       // well as drawn — what the player sees is the line the knife would leave
       // on. Once thrown, the line it did leave on. The hand gets there on a
       // spring, trailing a quick turn of the view and settling.
       const handTarget =
-        phase.kind === 'ready' ? stance.current.facing - (aim + handSway(now / 1000)) : phase.attempt.flight.impact.heading;
+        phase.kind === 'ready' ? standing.facing - (aim + handSway(now / 1000)) : phase.attempt.flight.impact.heading;
       handHeading = handHeading ? stepHeadingSpring(handHeading, handTarget, seconds, HAND_LAG) : springAt(handTarget);
       handPitch = handPitch ? stepSpring(handPitch, pitch, seconds, HAND_LAG) : springAt(pitch);
       const heading = handHeading.value;
@@ -206,7 +244,7 @@ export const createThrowerSystem = (
       // The rigged character is the thrower in every view once it has loaded —
       // through their own eyes, only the arms — and the knife goes in its
       // hand. Until then the drawn body stands in.
-      const inHand = character.show({
+      const inHand = cast.of(state.playerId).show({
         feet,
         heading,
         speed: pace,
@@ -214,6 +252,7 @@ export const createThrowerSystem = (
         pose,
         hands: state.hands,
         color: state.playerColor,
+        look: lookOf(state.playerId),
         visible: true,
         firstPerson: !frame.outside,
       });
@@ -231,7 +270,6 @@ export const createThrowerSystem = (
     dispose: () => {
       scene.onBeforeStepObservable.remove(stepObserver);
       body.dispose();
-      character.dispose();
       walker.dispose();
     },
   };

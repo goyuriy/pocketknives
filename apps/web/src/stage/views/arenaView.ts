@@ -74,9 +74,21 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
     material.diffuseTexture = earthTexture(scene);
     return material;
   };
-  const chalk = (name: string, hex: string, data: MeshData): Mesh => {
+  const chalkOf = (name: string, hex: string): StandardMaterial => {
     const material = paint(scene, name, hex);
     material.opacityTexture = chalkTexture(scene);
+    return material;
+  };
+  // Kept for as long as the circle is: a material thrown away takes its
+  // compiled shader with it, and ground that changes hands would vanish for
+  // the frames it takes to compile the same one again.
+  const kept = new Map<string, StandardMaterial>();
+  const keep = (key: string, make: () => StandardMaterial): StandardMaterial => {
+    const material = kept.get(key) ?? make();
+    kept.set(key, material);
+    return material;
+  };
+  const chalk = (name: string, material: StandardMaterial, data: MeshData): Mesh => {
     const mesh = meshFromData(scene, name, data, material, playfield, { tile: CHALK_TILE });
     mesh.receiveShadows = true;
     return mesh;
@@ -84,7 +96,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
 
   const around = 120;
   const onRim = (i: number): Vec2 => [Math.cos((i / around) * Math.PI * 2) * radius, Math.sin((i / around) * Math.PI * 2) * radius];
-  const rim = chalk('rim', CHALK, merge(Array.from({ length: around }, (_, i) => ribbon(onRim(i), onRim(i + 1), RIM_WIDTH, RIM))));
+  const rim = chalk('rim', chalkOf('rim', CHALK), merge(Array.from({ length: around }, (_, i) => ribbon(onRim(i), onRim(i + 1), RIM_WIDTH, RIM))));
 
   let shownFields: readonly FieldOutline[] | null = null;
   let shownAlive: readonly PlayerId[] | null = null;
@@ -95,10 +107,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
   let lifted: { readonly claim: Claim; readonly node: TransformNode; readonly top: StandardMaterial; readonly meshes: readonly Mesh[] } | null = null;
 
   const clearFields = () => {
-    fieldMeshes.forEach((mesh) => {
-      mesh.material?.dispose();
-      mesh.dispose();
-    });
+    fieldMeshes.forEach((mesh) => mesh.dispose());
     fieldMeshes = [];
   };
 
@@ -109,17 +118,18 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
     clearFields();
 
     fields.forEach((field, index) => {
+      const standing = alive.includes(field.ownerId);
       const ground = meshFromData(
         scene,
         `field-${index}`,
         merge(field.rings.map((ring) => flatPolygon(ring, TERRITORY))),
-        soil(`field-${index}`, groundColor(field.ownerId, alive.includes(field.ownerId))),
+        keep(`ground-${field.ownerId}-${standing}`, () => soil(`ground-${field.ownerId}`, groundColor(field.ownerId, standing))),
         playfield,
         { tile: EARTH_TILE },
       );
       ground.receiveShadows = true;
       const border = merge(field.segments.map(([a, b]) => ribbon(a, b, BORDER_WIDTH, BORDER)));
-      fieldMeshes.push(ground, chalk(`border-${index}`, mixHex(CHALK, colorOf(field.ownerId), CHALK_TINT), border));
+      fieldMeshes.push(ground, chalk(`border-${index}`, keep(`chalk-${field.ownerId}`, () => chalkOf(`chalk-${field.ownerId}`, mixHex(CHALK, colorOf(field.ownerId), CHALK_TINT))), border));
     });
   };
 
@@ -172,7 +182,7 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
     if (line === shownReach) return;
     shownReach = line;
     if (!line || line.length === 0) return reachLine.clear();
-    reachLine.show(chalk('reach', mixHex(color, CHALK, 0.5), merge(line.map(([from, to]) => ribbon(from, to, REACH_WIDTH, REACH)))));
+    reachLine.show(chalk('reach', chalkOf('reach', mixHex(color, CHALK, 0.5)), merge(line.map(([from, to]) => ribbon(from, to, REACH_WIDTH, REACH)))));
   };
 
   return {
@@ -185,7 +195,9 @@ export const createArenaView = (scene: Scene, playfield: TransformNode, radius: 
       dropClaim();
       cutLine.clear();
       reachLine.clear();
-      rim.dispose(false, true);
+      kept.forEach((material) => material.dispose());
+      rim.material?.dispose();
+      rim.dispose();
     },
   };
 };

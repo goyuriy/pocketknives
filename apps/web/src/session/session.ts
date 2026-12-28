@@ -1,11 +1,13 @@
 import {
   applyCommand,
+  type BotLevel,
   type Command,
   type GameEvent,
   type GameState,
   type PlayerId,
   type Presence,
   type RoomRejection,
+  type TableView,
 } from '@pocketknives/core';
 
 /** A change to the game: where it stands now, and what happened to get there. */
@@ -16,8 +18,8 @@ export type SessionUpdate = { readonly state: GameState; readonly events: readon
  * anything. `null` when a player has gone.
  */
 export type PresenceChannel = {
-  /** Tells the others where this screen's player is. Fire and forget. */
-  readonly publish: (presence: Presence) => void;
+  /** Tells the others where this screen's player is — or, `as` a bot this screen plays, where the bot is. Fire and forget. */
+  readonly publish: (presence: Presence, as?: PlayerId) => void;
   readonly subscribe: (listener: (playerId: PlayerId, presence: Presence | null) => void) => () => void;
 };
 
@@ -50,6 +52,16 @@ export type Session = {
   /** Whether this screen runs the table: a new match, the sandbox's settings, the turn. */
   readonly isHost: () => boolean;
   readonly presence: PresenceChannel;
+  /** The room's table, for a game played in one; null for a game in this browser. The same value until it changes. */
+  readonly table: () => TableView | null;
+};
+
+/** What only a room's session can be asked for. The host's to ask; anyone else is turned down through `onRejected`. */
+export type RoomSession = Session & {
+  /** Sits a bot of `level` in a free seat, or sends the one there away. Only while the table is gathering. */
+  readonly seatBot: (playerId: PlayerId, level: BotLevel | null) => void;
+  /** Ends the match and brings everyone back to the table. */
+  readonly gather: () => void;
 };
 
 /** A seed for a throw's wobble, drawn by whoever is the authority. */
@@ -60,12 +72,12 @@ export const NO_PRESENCE: PresenceChannel = { publish: () => {}, subscribe: () =
 
 /**
  * A game run in this browser: this session is the authority. Every command is
- * checked and applied here, with the seed drawn here, and every player sits
- * at this screen.
+ * checked and applied here, with the seed drawn here. `people` are the players
+ * at this screen — everyone, unless bots are playing some of them.
  *
  * Effectful only in keeping the current state and telling listeners.
  */
-export const createLocalSession = (initial: GameState, nextSeed: () => number = drawSeed): Session => {
+export const createLocalSession = (initial: GameState, nextSeed: () => number = drawSeed, people?: readonly PlayerId[]): Session => {
   let state = initial;
   const listeners = new Set<(update: SessionUpdate) => void>();
   const refusals = new Set<(reason: RoomRejection) => void>();
@@ -89,8 +101,9 @@ export const createLocalSession = (initial: GameState, nextSeed: () => number = 
       refusals.add(listener);
       return () => refusals.delete(listener);
     },
-    controls: () => state.match.players,
+    controls: () => people ?? state.match.players,
     isHost: () => true,
     presence: NO_PRESENCE,
+    table: () => null,
   };
 };

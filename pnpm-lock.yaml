@@ -48,6 +48,12 @@ importers:
       '@babylonjs/loaders':
         specifier: ^9.28.0
         version: 9.28.0(@babylonjs/core@9.28.0)(babylonjs-gltf2interface@9.28.0)
+      '@fontsource-variable/rubik':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/caveat-brush':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@pocketknives/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -644,6 +650,12 @@ packages:
     engines: {node: '>=18'}
     cpu: [x64]
     os: [win32]
+
+  '@fontsource-variable/rubik@6.0.0':
+    resolution: {integrity: sha512-qw1Pky8ivv3Gj7Uf3XXAyboB9T10JE6oG7SmRKGv9ry1TJsEjzOqAf/ZX0t+rCp85Gqav1WvhhPtHtLXGSxwNA==}
+
+  '@fontsource/caveat-brush@6.0.0':
+    resolution: {integrity: sha512-2DXhCltObCRCW9C08Ki1PpStcOk80kutoJWn9qVptHLzazPjZNFcLrdWasBbWUlrdQf+7Iz5Y33gIqgl5NBAdA==}
 
   '@gltf-transform/core@4.5.1':
     resolution: {integrity: sha512-OWgBYssKHKoXMIrMb2N20jXqWRnMP9HdtcTFQBEAJtz4P+OOxx5fozl5eAeK7nktIs5uDE/lu4NbkE5VCZaR9g==}
@@ -1818,6 +1830,10 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
+
+  '@fontsource-variable/rubik@6.0.0': {}
+
+  '@fontsource/caveat-brush@6.0.0': {}
 
   '@gltf-transform/core@4.5.1':
     dependencies:

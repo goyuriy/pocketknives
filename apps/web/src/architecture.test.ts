@@ -29,9 +29,9 @@ const REACT = /from 'react'/;
 const BABYLON = /from '@babylonjs\/[^']+'/;
 
 /** What the screen shows, worked out without drawing it: pure, tested like the core. */
-const PURE = ['./playback/', './session/', './stage/math/', './stage/frame.ts', './stage/snapshot.ts'];
+const PURE = ['./match/', './route.ts', './bots/', './playback/', './session/', './stage/math/', './stage/frame.ts', './stage/snapshot.ts'];
 /** The engine side: draws the snapshot it is handed, and never reaches back into React. */
-const ENGINE_SIDE = ['./stage/views/', './stage/systems/', './stage/engine/', './stage/director.ts'];
+const ENGINE_SIDE = ['./stage/views/', './stage/systems/', './stage/engine/', './stage/director.ts', './stage/lobbyDirector.ts'];
 /** The only code that touches Babylon. */
 const DRAWING = ['./stage/views/', './stage/systems/', './stage/engine/'];
 

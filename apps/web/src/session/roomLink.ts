@@ -30,9 +30,10 @@ export const roomLinkFor = (href: string, code: string): string => {
  * The room's WebSocket address. By default the room server is on the same
  * machine the page came from, on its own port — which is what a phone on the
  * same Wi-Fi needs; `server` (a `ws://` or `wss://` origin) says otherwise for
- * a deployed one.
+ * a deployed one. `key` is this browser's own, by which the room gives it its
+ * seat back after a reload or a lost signal.
  */
-export const roomSocketUrl = (page: { protocol: string; hostname: string }, code: string, seats: number, server?: string): string => {
+export const roomSocketUrl = (page: { protocol: string; hostname: string }, code: string, seats: number, key: string, server?: string): string => {
   const origin = server?.replace(/\/+$/, '') ?? `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.hostname}:${ROOM_SERVER_PORT}`;
-  return `${origin}/rooms/${code}?seats=${seats}`;
+  return `${origin}/rooms/${code}?seats=${seats}&key=${encodeURIComponent(key)}`;
 };

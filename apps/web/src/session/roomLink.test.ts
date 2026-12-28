@@ -21,8 +21,8 @@ describe('room links', () => {
   });
 
   it('finds the room server beside the page, or where it is told', () => {
-    expect(roomSocketUrl({ protocol: 'http:', hostname: '192.168.0.4' }, 'yard', 4)).toBe('ws://192.168.0.4:8787/rooms/yard?seats=4');
-    expect(roomSocketUrl({ protocol: 'https:', hostname: 'knives.example' }, 'yard', 2)).toBe('wss://knives.example:8787/rooms/yard?seats=2');
-    expect(roomSocketUrl({ protocol: 'https:', hostname: 'x' }, 'yard', 3, 'wss://rooms.example/')).toBe('wss://rooms.example/rooms/yard?seats=3');
+    expect(roomSocketUrl({ protocol: 'http:', hostname: '192.168.0.4' }, 'yard', 4, 'k-1')).toBe('ws://192.168.0.4:8787/rooms/yard?seats=4&key=k-1');
+    expect(roomSocketUrl({ protocol: 'https:', hostname: 'knives.example' }, 'yard', 2, 'k-1')).toBe('wss://knives.example:8787/rooms/yard?seats=2&key=k-1');
+    expect(roomSocketUrl({ protocol: 'https:', hostname: 'x' }, 'yard', 3, 'k-1', 'wss://rooms.example/')).toBe('wss://rooms.example/rooms/yard?seats=3&key=k-1');
   });
 });

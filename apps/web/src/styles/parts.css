@@ -1,0 +1,292 @@
+/* --- A sheet of choices over the yard ---------------------------------- */
+
+.sheet-space {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  background: #1d140d73;
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(820px, 100%);
+  max-height: 100%;
+  border-radius: 14px;
+  background: var(--board);
+  outline: none;
+  animation: sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+.sheet-head,
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 24px;
+}
+
+.sheet-head {
+  justify-content: space-between;
+  padding-bottom: 8px;
+}
+
+.sheet-head h2 {
+  font-size: 38px;
+}
+
+.sheet-body {
+  display: grid;
+  /* A row that scrolls must not size the sheet. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 8px 24px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sheet-body h3 {
+  margin-bottom: 8px;
+}
+
+.choices {
+  border: 0;
+  min-width: 0;
+}
+
+.choices legend {
+  margin-bottom: 8px;
+}
+
+.choices-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choices-row button {
+  flex: 1 1 0;
+  min-width: 84px;
+  padding: 10px 12px;
+  font-weight: 600;
+}
+
+.choices-row small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--chalk-dim);
+}
+
+.choices-row button[aria-checked='true'] {
+  background: var(--chalk);
+  color: var(--board);
+}
+
+.choices-row button[aria-checked='true'] small {
+  color: #6b5a49;
+}
+
+/* --- Knives ------------------------------------------------------------ */
+
+.rack {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rack-knife {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  text-align: left;
+}
+
+.rack-knife .knife-picture {
+  width: 100%;
+  height: 46px;
+}
+
+.rack-knife[aria-checked='true'] {
+  background: var(--chalk);
+  color: var(--board);
+}
+
+.rack-about {
+  min-height: 5.4em;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--chalk-dim);
+}
+
+.rack-knife[aria-checked='true'] .rack-about {
+  color: #6b5a49;
+}
+
+.rack-knife.locked {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+
+.rack-knife.locked .knife-picture {
+  filter: brightness(0) invert(0.36) sepia(0.3);
+}
+
+.trait {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+.trait-track {
+  height: 5px;
+  border-radius: 3px;
+  background: #80705c59;
+  overflow: hidden;
+}
+
+.trait-track span {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+/* --- Who you are -------------------------------------------------------- */
+
+.name-field {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-weight: 600;
+  font-size: 18px;
+}
+
+.name-field:hover,
+.name-field:focus {
+  background: #ffffff1f;
+}
+
+.level {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.level-track {
+  height: 6px;
+  border-radius: 3px;
+  background: #ffffff33;
+  overflow: hidden;
+}
+
+.level-track span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transition: width 0.6s ease-out;
+}
+
+.seat-swatch {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  background: var(--seat);
+}
+
+.comfort {
+  display: grid;
+  gap: 6px;
+}
+
+.comfort-dial {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  min-height: 34px;
+}
+
+input[type='range'] {
+  accent-color: var(--gold);
+}
+
+@media (max-width: 680px) {
+  .sheet-space {
+    align-items: end;
+    padding: calc(24px + var(--safe-top)) 0 0;
+  }
+  .sheet {
+    border-radius: 16px 16px 0 0;
+  }
+  .sheet-head {
+    padding: 14px 16px 6px;
+  }
+  .sheet-head h2 {
+    font-size: 32px;
+  }
+  .sheet-body {
+    gap: 16px;
+    padding: 6px 16px 12px;
+  }
+  .sheet-foot {
+    padding: 10px 16px calc(14px + var(--safe-bottom));
+  }
+  .sheet-foot .primary {
+    flex: 1;
+  }
+  .rack {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 148px;
+    margin: 0 -16px;
+    padding: 3px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* Below 16px, iOS zooms the page when a field is typed in. */
+  .name-field,
+  .invite input {
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .sheet-space {
+    padding: calc(6px + var(--safe-top)) calc(6px + var(--safe-right)) 0 calc(6px + var(--safe-left));
+  }
+  .sheet-head,
+  .sheet-foot {
+    padding-block: 8px;
+  }
+  .sheet-head h2 {
+    font-size: 28px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    animation: none;
+  }
+}
+
+.name-field::placeholder {
+  color: var(--chalk-dim);
+  opacity: 1;
+}

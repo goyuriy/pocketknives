@@ -79,6 +79,16 @@ const BEHIND_HEIGHT = 2.6;
 const BEHIND_ASIDE = -0.45;
 const BEHIND_AHEAD = 2;
 const BEHIND_FOCUS_HEIGHT = 0.5;
+/** Watching somebody else's throw: further back and wider than `behind`, to see them and what they are aiming at. */
+const WATCH_BACK = 3.8;
+const WATCH_ASIDE = -1.5;
+const WATCH_HEIGHT = 2.3;
+const WATCH_FOCUS_HEIGHT = 0.7;
+/** The winner, from in front and a little below the eyes; to one side of the screen, or up it on a tall one, clear of the results. */
+const HERO_AWAY = 3.1;
+const HERO_HEIGHT = 1.35;
+const HERO_ASIDE = 1.05;
+const HERO_DROP = 1;
 
 /**
  * Where the camera can be put, for looking at the game rather than playing it.
@@ -89,9 +99,12 @@ const BEHIND_FOCUS_HEIGHT = 0.5;
  * screenshot from it shows the same thing every time.
  */
 export const CAMERA_VIEWS = ['eyes', 'behind', 'side', 'front', 'hand', 'top', 'arena'] as const;
-export type CameraView = (typeof CAMERA_VIEWS)[number];
+/** A view that can be asked for. */
+export type ChosenView = (typeof CAMERA_VIEWS)[number];
+/** `watch` is the game's own, for somebody else's go: over their shoulder, lifting with the knife like `eyes`; `hero` the winner's, once it is over. */
+export type CameraView = ChosenView | 'watch' | 'hero';
 
-export const isCameraView = (value: unknown): value is CameraView =>
+export const isCameraView = (value: unknown): value is ChosenView =>
   typeof value === 'string' && (CAMERA_VIEWS as readonly string[]).includes(value);
 
 /** Side on from the throwing side, and face on from in front: far enough for the whole body. */
@@ -127,8 +140,10 @@ export const cameraPose = (
   dip = EYE_DIP,
   view: CameraView = 'eyes',
   hand: Vec3 = [feet[0], feet[1], BODY_MIDDLE],
+  aspect = 1.6,
 ): CameraPose => {
-  if (view !== 'eyes' && view !== 'arena') return debugPose(view, feet, look, hand);
+  if (view === 'hero') return heroPose(feet, look, aspect);
+  if (view !== 'eyes' && view !== 'arena' && !(view === 'watch' && overhead)) return debugPose(view, feet, look, hand);
   if (overhead || view === 'arena') {
     // Over the circle from the thrower's side, so the cut reads the way it was thrown.
     const bearing = Math.hypot(feet[0], feet[1]) > 1e-6 ? Math.atan2(feet[1], feet[0]) : look + Math.PI;
@@ -149,8 +164,20 @@ export const cameraPose = (
   };
 };
 
+const heroPose = (feet: Vec2, look: number, aspect: number): CameraPose => {
+  const wide = aspect > 1;
+  const ahead: Vec2 = [Math.cos(look), Math.sin(look)];
+  const away = wide ? HERO_AWAY : HERO_AWAY * 1.35;
+  // Looking past them, to the right of the screen: they stand in the free half, on the left.
+  const aside = wide ? HERO_ASIDE : 0;
+  return {
+    eye: [feet[0] + ahead[0] * away, feet[1] + ahead[1] * away, HERO_HEIGHT],
+    focus: [feet[0] - ahead[1] * aside, feet[1] + ahead[0] * aside, BODY_MIDDLE - (wide ? 0 : HERO_DROP)],
+  };
+};
+
 /** The debug views, each fixed relative to where the thrower stands and faces. */
-const debugPose = (view: Exclude<CameraView, 'eyes' | 'arena'>, feet: Vec2, look: number, hand: Vec3): CameraPose => {
+const debugPose = (view: Exclude<CameraView, 'eyes' | 'arena' | 'hero'>, feet: Vec2, look: number, hand: Vec3): CameraPose => {
   const forward: Vec3 = [Math.cos(look), Math.sin(look), 0];
   const right: Vec3 = [Math.sin(look), -Math.cos(look), 0];
   const at = (along: number, aside: number, up: number, from: Vec3 = [feet[0], feet[1], 0]): Vec3 => [
@@ -160,6 +187,8 @@ const debugPose = (view: Exclude<CameraView, 'eyes' | 'arena'>, feet: Vec2, look
   ];
   const body = at(0, 0, BODY_MIDDLE);
   switch (view) {
+    case 'watch':
+      return { eye: at(-WATCH_BACK, WATCH_ASIDE, WATCH_HEIGHT), focus: at(BEHIND_AHEAD, 0, WATCH_FOCUS_HEIGHT) };
     case 'behind':
       return { eye: at(-BEHIND_BACK, BEHIND_ASIDE, BEHIND_HEIGHT), focus: at(BEHIND_AHEAD, 0, BEHIND_FOCUS_HEIGHT) };
     case 'side':

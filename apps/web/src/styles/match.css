@@ -1,0 +1,507 @@
+/* The hand is the cursor: the only marker of where you are pointing is the knife in it. */
+.match .stage canvas {
+  cursor: none;
+}
+
+/* Over the field, and out of the way of the hands on it: only what can be pressed takes a touch. */
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  padding: calc(14px + var(--safe-top)) calc(16px + var(--safe-right)) calc(14px + var(--safe-bottom)) calc(16px + var(--safe-left));
+  pointer-events: none;
+}
+
+.hud button,
+.hud select,
+.hud input,
+.hud label {
+  pointer-events: auto;
+}
+
+.hud-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  gap: 12px;
+}
+
+.menu-button {
+  justify-self: end;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+  width: 46px;
+  height: 46px;
+  padding: 0 12px;
+  background: var(--shade);
+}
+
+.menu-button span {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--chalk);
+}
+
+/* --- Who holds what ----------------------------------------------------- */
+
+.standings {
+  display: grid;
+  gap: 4px;
+  width: 190px;
+  list-style: none;
+}
+
+.standing {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 6px 10px 8px;
+  border-radius: 8px;
+  background: var(--shade);
+  font-size: 14px;
+}
+
+.standing.up {
+  background: var(--board);
+  box-shadow: 0 0 0 2px var(--seat);
+}
+
+.standing-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.standing-share {
+  font-variant-numeric: tabular-nums;
+}
+
+.standing-bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 3px;
+  background: #ffffff2b;
+  overflow: hidden;
+}
+
+.standing-bar span {
+  display: block;
+  height: 100%;
+  background: var(--seat);
+  transition: width 0.5s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.standing.out {
+  color: var(--chalk-dim);
+}
+
+.standing.out .standing-name {
+  text-decoration: line-through;
+}
+
+.turn-banner {
+  display: grid;
+  justify-items: center;
+  padding: 6px 20px 8px;
+  border-radius: 10px;
+  background: var(--shade);
+  text-align: center;
+}
+
+.turn-banner strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.05;
+}
+
+.turn-banner span {
+  font-size: 13px;
+  color: var(--chalk-dim);
+}
+
+/* --- What the throw did -------------------------------------------------- */
+
+.callout {
+  position: absolute;
+  top: 21%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 8px 26px 12px;
+  border-radius: 12px;
+  background: var(--board);
+  text-align: center;
+  transform: translateX(-50%);
+  animation: callout-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.callout strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1;
+}
+
+.callout.won,
+.callout.out {
+  background: var(--seat);
+  color: #1f150e;
+}
+
+.callout.won strong,
+.callout.out strong {
+  font-size: 68px;
+}
+
+@keyframes callout-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.7);
+  }
+}
+
+.notice {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: var(--board);
+  transform: translateX(-50%);
+}
+
+/* --- The hand ------------------------------------------------------------ */
+
+.hud-bottom {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(18px + var(--safe-bottom));
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+}
+
+.coach {
+  max-width: 460px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  background: var(--shade);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.swing {
+  width: min(320px, 70%);
+}
+
+.swing-row {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  align-items: center;
+  gap: 10px;
+}
+
+.swing-label {
+  display: none;
+}
+
+.swing-track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--shade);
+  overflow: hidden;
+}
+
+.swing-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.swing-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--chalk);
+}
+
+.swing-angle {
+  padding: 2px 0;
+  border-radius: 6px;
+  background: var(--shade);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The floating walking stick: a ring where the thumb landed, a knob where it is. */
+.walk-stick {
+  position: absolute;
+  margin: -56px 0 0 -56px;
+  border-radius: 50%;
+  border: 2px solid #ffffff80;
+  background: #1d140d40;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.walk-stick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #ffffffbf;
+}
+
+/* Until the mouse is captured, say how to take it. */
+.look-hint {
+  position: absolute;
+  z-index: 6;
+  top: 46%;
+  left: 50%;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--shade);
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.look-hint strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 26px;
+}
+
+.look-hint.aside {
+  top: auto;
+  bottom: calc(76px + var(--safe-bottom));
+  font-size: 13px;
+}
+
+/* --- Handing the screen on ----------------------------------------------- */
+
+.hand-over {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--seat) 86%, transparent);
+  color: #1f150e;
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.hand-over:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--seat) 86%, transparent);
+}
+
+.hand-over strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(72px, 16vw, 150px);
+  line-height: 1;
+}
+
+.hand-over-go {
+  margin-top: 18px;
+}
+
+/* --- The end ------------------------------------------------------------- */
+
+.results {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center end;
+  padding: calc(16px + var(--safe-top)) clamp(16px, 6vw, 90px) calc(16px + var(--safe-bottom));
+}
+
+.results-board {
+  display: grid;
+  gap: 18px;
+  width: min(520px, 100%);
+  max-height: 100%;
+  padding: 0 24px 24px;
+  border-radius: 14px;
+  background: var(--board);
+  overflow-y: auto;
+  animation: sheet-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.results h2 {
+  margin: 0 -24px;
+  padding: 18px 24px 20px;
+  background: var(--seat);
+  color: #1f150e;
+  font-size: clamp(44px, 11vw, 68px);
+}
+
+.results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.results th,
+.results td {
+  padding: 7px 0;
+  text-align: right;
+}
+
+.results th:first-child {
+  text-align: left;
+}
+
+.results thead th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--chalk-dim);
+}
+
+.results tbody th .seat-swatch {
+  margin-right: 10px;
+  vertical-align: -2px;
+}
+
+.results tr.out {
+  color: var(--chalk-dim);
+}
+
+.reward {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px 14px;
+  border-radius: 10px;
+  background: var(--board-raised);
+}
+
+.reward strong {
+  color: var(--gold);
+}
+
+.results-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.results-next .primary {
+  flex: 1;
+}
+
+.results-next .waiting {
+  flex: 1;
+}
+
+.how-to {
+  display: grid;
+  gap: 10px;
+}
+
+.how-to div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+}
+
+.how-to dt {
+  font-weight: 600;
+}
+
+.how-to dd {
+  color: var(--chalk-dim);
+}
+
+@media (max-width: 680px) {
+  .hud {
+    padding-inline: 10px;
+  }
+  .hud-top {
+    grid-template-columns: 46px 1fr 46px;
+    gap: 8px;
+  }
+  .standings {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    width: 100%;
+  }
+  .standing {
+    padding: 4px 8px 6px;
+    font-size: 13px;
+  }
+  .turn-banner {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    padding: 4px 16px 6px;
+  }
+  .turn-banner strong {
+    font-size: 23px;
+  }
+  .menu-button {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .callout {
+    top: 24%;
+    width: auto;
+    min-width: 220px;
+  }
+  .callout.won strong,
+  .callout.out strong {
+    font-size: 52px;
+  }
+  .coach {
+    font-size: 14px;
+  }
+  .results {
+    place-items: end center;
+    padding: 0 10px calc(10px + var(--safe-bottom));
+  }
+  .results-board {
+    gap: 12px;
+    padding: 0 18px 16px;
+  }
+  .results h2 {
+    margin: 0 -18px;
+    padding: 12px 18px 14px;
+  }
+  .how-to div {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .standings {
+    width: 150px;
+  }
+  .standing {
+    padding: 3px 8px 5px;
+    font-size: 13px;
+  }
+  .callout.won strong,
+  .callout.out strong {
+    font-size: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .callout,
+  .results-board {
+    animation: none;
+  }
+}
