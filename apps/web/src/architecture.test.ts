@@ -74,6 +74,7 @@ describe('the architecture', () => {
 
   it('declares no classes: data is plain, behaviour is functions', () => {
     expect(offenders(core, /^\s*(export\s+)?(abstract\s+)?class\s/m)).toEqual([]);
-    expect(offenders(web, /^\s*(export\s+)?(abstract\s+)?class\s/m)).toEqual([]);
+    // But for one: catching a broken render is something React offers only to a class.
+    expect(offenders(outside(web, './ui/FailSafe.tsx'), /^\s*(export\s+)?(abstract\s+)?class\s/m)).toEqual([]);
   });
 });

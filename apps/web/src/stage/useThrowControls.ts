@@ -112,6 +112,8 @@ export const useThrowControls = ({
 }): ThrowControls => {
   const { canThrow, setDraw, setPitch, release } = game;
   const stroke = useRef<Stroke | null>(null);
+  // The finger or mouse making the stroke. Any other — a palm, a second finger — has no say in it.
+  const strokeId = useRef<number | null>(null);
   // Mouse-look has no pointer position, only motion: this is the motion summed,
   // a place for the stroke reader to measure draws and pushes in.
   const look = useRef({ x: 0, y: 0 });
@@ -225,6 +227,10 @@ export const useThrowControls = ({
     });
   };
 
+  /** Whether a stroke is being made, and by some other pointer than this. */
+  const isAnothers = (event: React.PointerEvent<HTMLElement>): boolean =>
+    stroke.current !== null && strokeId.current !== event.pointerId;
+
   const box = (event: React.PointerEvent<HTMLElement>) => event.currentTarget.getBoundingClientRect();
 
   /** What this pointer's draw is measured in — see `drawSpan`. */
@@ -257,6 +263,8 @@ export const useThrowControls = ({
       return;
     }
     if (!canThrow || event.button > 0) return;
+    // The first finger of a fresh touch (`isPrimary`) may always start: whatever stroke was left is a lost one.
+    if (isAnothers(event) && !event.isPrimary) return;
     // The first click takes the mouse; it does not also throw. Where there is no
     // Pointer Lock (an iPad with a trackpad), the cursor aims as it is.
     if (
@@ -290,6 +298,7 @@ export const useThrowControls = ({
 
     gripFacing.current = stance.current.facing;
     turnsBody.current = captured || touch;
+    strokeId.current = event.pointerId;
     stroke.current = gripStroke(at, reach, pitch);
     point({
       aim: captured || touch ? 0 : aimFromPointer(event.clientX, area.left, area.width, game.config),
@@ -312,6 +321,8 @@ export const useThrowControls = ({
       setStick({ origin, knob: [origin[0] + dx * travel, origin[1] + dy * travel] });
       return;
     }
+
+    if (isAnothers(event)) return;
 
     if (!stroke.current) {
       if (mouseCaptured()) {
@@ -357,6 +368,7 @@ export const useThrowControls = ({
   /** The system took the touch — a scroll, a gesture, a notification. Nothing throws; everything lets go. */
   const onPointerCancel = (event: React.PointerEvent<HTMLElement>) => {
     if (stickId.current === event.pointerId) return endStick();
+    if (isAnothers(event)) return;
     letGo();
   };
 
@@ -367,6 +379,7 @@ export const useThrowControls = ({
 
   const onPointerUp = (event: React.PointerEvent<HTMLElement>) => {
     if (stickId.current === event.pointerId) return endStick();
+    if (isAnothers(event)) return;
     // Letting go in the middle of a push throws — the phone flick.
     const lift = stroke.current ? samplesOf(event).at(-1) : undefined;
     const thrown =

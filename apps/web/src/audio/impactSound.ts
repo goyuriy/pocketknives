@@ -51,7 +51,8 @@ export const createImpactSound = (): ImpactSound => {
   return {
     unlock: () => {
       const audio = ready();
-      if (audio && audio.state === 'suspended') void audio.resume();
+      // Not only 'suspended': an iPhone 'interrupts' the sound for a call or a locked screen, and leaves it that way.
+      if (audio && audio.state !== 'running') audio.resume().catch(() => {});
     },
     play: (feel) => {
       const out = speaker();

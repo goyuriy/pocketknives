@@ -28,8 +28,8 @@ export type GameScreenProps = {
   /** Back to a room's table; null when there is none, or it is somebody else's to do. */
   readonly onTable: (() => void) | null;
   readonly onLeave: () => void;
-  /** Something the player should know about the line to the room. */
-  readonly notice?: string | null;
+  /** The line to the room is down, and being opened again. */
+  readonly offline?: boolean;
 };
 
 /**
@@ -37,14 +37,15 @@ export type GameScreenProps = {
  * what the last throw did, and — when it is over — who won. The same screen
  * whoever is playing and wherever the game is kept.
  */
-export const GameScreen = ({ kind, session, bots, profile, onAgain, onTable, onLeave, notice = null }: GameScreenProps) => {
+export const GameScreen = ({ kind, session, bots, profile, onAgain, onTable, onLeave, offline = false }: GameScreenProps) => {
   const comfort = useComfort();
   const [menu, setMenu] = useState(false);
   // On a shared screen, who has said they have it. Held between goes until the next one does.
   const [holder, setHolder] = useState<PlayerId | null>(null);
   const passing = kind === 'pass';
   // In a room the others play on whatever is open here; on this screen alone, a menu stops the match.
-  const game = useGame(session, { bots, held: kind !== 'room' && menu, holder: passing ? holder : undefined });
+  // With the line to the room down nothing sent would arrive, so nobody throws until it is back.
+  const game = useGame(session, { bots, held: kind === 'room' ? offline : menu, holder: passing ? holder : undefined });
   const you = kind === 'bots' || kind === 'room' ? (session.controls()[0] ?? null) : null;
   const earned = useMatchReward(session, you, profile);
   const handingOver = passing && game.waitingFor !== null && !menu;
@@ -64,7 +65,7 @@ export const GameScreen = ({ kind, session, bots, profile, onAgain, onTable, onL
           </button>
         </div>
         <ThrowCallout game={game} />
-        {notice && <p className="notice">{notice}</p>}
+        {offline && <p className="notice">Lost the room. Getting back in…</p>}
         {kind === 'practice' && <PracticeTools game={game} />}
         <div className="hud-bottom">
           <Coach game={game} experienced={experienced} />
