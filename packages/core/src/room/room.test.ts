@@ -170,6 +170,18 @@ describe('a table gathering players', () => {
     expect(back.host).toBe('b');
   });
 
+  it('gives a player back before their old line was missed the same seat, and the table with it', () => {
+    const room = createRoom(four, 'waiting');
+    const first = joinRoom(joinRoom(room, 'a', 'key-a').room, 'b', 'key-b').room;
+    const { room: back } = joinRoom(first, 'a2', 'key-a');
+    expect(seatOf(back, 'a2')).toBe(seatOf(first, 'a'));
+    expect(seatOf(back, 'a')).toBeNull();
+    expect(back.host).toBe('a2');
+    // The old line dropping at last changes nothing.
+    const later = leaveRoom(back, 'a').room;
+    expect([seatOf(later, 'a2'), later.host]).toEqual([seatOf(first, 'a'), 'a2']);
+  });
+
   it('gathers everyone back after a match, and seats whoever was watching', () => {
     const playing = start(waiting('a', 'b'), 'Red', 'Blue').room;
     const watched = joinRoom(playing, 'c', 'key-c').room;

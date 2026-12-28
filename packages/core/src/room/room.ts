@@ -96,14 +96,17 @@ export const joinRoom = (room: Room, connection: ConnectionId, key?: PlayerKey):
   if (room.connections.includes(connection)) return { room, out: [] };
   const free = (playerId: PlayerId) => !isHere(room, playerId) && !room.bots[playerId];
   const { players } = room.game.match;
-  const kept = key === undefined ? undefined : players.find((playerId) => room.keys[playerId] === key && free(playerId));
+  const kept = key === undefined ? undefined : players.find((playerId) => room.keys[playerId] === key && !room.bots[playerId]);
+  // The same browser, back before the room noticed the old line had dropped: the new line takes the seat over, and the table with it.
+  const old = kept === undefined ? undefined : Object.keys(room.seats).find((other) => room.seats[other] === kept);
+  const seats = Object.fromEntries(Object.entries(room.seats).filter(([other]) => other !== old));
   const seat = kept ?? players.find((playerId) => free(playerId) && !room.keys[playerId]) ?? null;
   const next: Room = {
     ...room,
-    seats: seat ? { ...room.seats, [connection]: seat } : room.seats,
+    seats: seat ? { ...seats, [connection]: seat } : seats,
     keys: seat && key !== undefined ? { ...room.keys, [seat]: key } : room.keys,
     connections: [...room.connections, connection],
-    host: room.host ?? connection,
+    host: room.host === null || room.host === old ? connection : room.host,
   };
   const welcome: ServerMessage = { type: 'welcome', you: seat, host: next.host === connection, state: next.game, table: tableOf(next) };
   return {
