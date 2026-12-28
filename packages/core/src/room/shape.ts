@@ -20,8 +20,20 @@ export const isFiniteNumber = (value: unknown): value is number => typeof value 
 export const isId = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_LENGTH;
 
+/** An id that may be looked up in a record: `constructor` and its like are found in every object, and are nobody's id. */
+export const isOwnId = (value: unknown): value is string => isId(value) && !(value in Object.prototype);
+
+/**
+ * The biggest angle or distance a message may carry. Far more than anybody
+ * turns or walks, and small enough that sums of them stay real numbers: two
+ * finite ones near the top of the range add up to infinity.
+ */
+export const MOST_MEASURE = 1e6;
+
+export const isMeasure = (value: unknown): value is number => isFiniteNumber(value) && Math.abs(value) <= MOST_MEASURE;
+
 export const isVec2 = (value: unknown): value is Vec2 =>
-  Array.isArray(value) && value.length === 2 && value.every(isFiniteNumber);
+  Array.isArray(value) && value.length === 2 && value.every(isMeasure);
 
 /**
  * Whether `value` has exactly the shape of `template`: the same keys, all the

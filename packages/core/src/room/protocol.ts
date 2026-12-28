@@ -10,7 +10,7 @@ import type { Rejection } from '../game/apply.js';
 import type { Stance } from '../game/stance.js';
 import { SKILL_IDS, type GameSettings, type GameState, type SkillId } from '../game/state.js';
 import { isBotLevel, type BotLevel } from '../bot/bot.js';
-import { isFiniteNumber, isId, isRecord, isVec2, matchesShape } from './shape.js';
+import { isFiniteNumber, isId, isMeasure, isOwnId, isRecord, isVec2, matchesShape } from './shape.js';
 
 /**
  * What the room and its players say to each other — the wire, as types.
@@ -113,12 +113,12 @@ export const parseClientMessage = (data: unknown): ClientMessage | null => {
   }
   if (data.type === 'presence') {
     const presence = parsePresence(data.presence);
-    if (!presence || (data.as !== undefined && !isId(data.as))) return null;
+    if (!presence || (data.as !== undefined && !isOwnId(data.as))) return null;
     return { type: 'presence', presence, ...(data.as === undefined ? {} : { as: data.as }) };
   }
   if (data.type === 'seatBot') {
     const { id, playerId, level } = data;
-    return isFiniteNumber(id) && isId(playerId) && (level === null || isBotLevel(level)) ? { type: 'seatBot', id, playerId, level } : null;
+    return isFiniteNumber(id) && isOwnId(playerId) && (level === null || isBotLevel(level)) ? { type: 'seatBot', id, playerId, level } : null;
   }
   if (data.type === 'gather') return isFiniteNumber(data.id) ? { type: 'gather', id: data.id } : null;
   return null;
@@ -131,14 +131,14 @@ export const parseCommand = (data: unknown): Command | null => {
     case 'throw': {
       const stance = parseStance(data.stance);
       const intent = parseIntent(data.intent);
-      return isId(data.playerId) && stance && intent ? { type: 'throw', playerId: data.playerId, stance, intent } : null;
+      return isOwnId(data.playerId) && stance && intent ? { type: 'throw', playerId: data.playerId, stance, intent } : null;
     }
     case 'chooseKnife':
-      return isId(data.playerId) && isId(data.knifeId) ? { type: 'chooseKnife', playerId: data.playerId, knifeId: data.knifeId } : null;
+      return isOwnId(data.playerId) && isOwnId(data.knifeId) ? { type: 'chooseKnife', playerId: data.playerId, knifeId: data.knifeId } : null;
     case 'newMatch': {
       const { players, rules, rounds, radius, stand } = data;
       if (!Array.isArray(players) || players.length < 1 || players.length > MAX_PLAYERS) return null;
-      if (!players.every(isId) || new Set(players).size !== players.length) return null;
+      if (!players.every(isOwnId) || new Set(players).size !== players.length) return null;
       if (rounds !== undefined && rounds !== null && !isRoundCount(rounds)) return null;
       if (rules !== undefined && !(matchesShape(rules, DEFAULT_RULES) && isStand((rules as RuleSet).stand))) return null;
       if (radius !== undefined && !isRadius(radius)) return null;
@@ -153,19 +153,19 @@ export const parseCommand = (data: unknown): Command | null => {
       };
     }
     case 'introduce':
-      return isId(data.playerId) && isId(data.name) && isFiniteNumber(data.level)
+      return isOwnId(data.playerId) && isId(data.name) && isFiniteNumber(data.level)
         ? { type: 'introduce', playerId: data.playerId, name: data.name, level: data.level }
         : null;
     case 'passTurn':
-      return isId(data.playerId) ? { type: 'passTurn', playerId: data.playerId } : null;
+      return isOwnId(data.playerId) ? { type: 'passTurn', playerId: data.playerId } : null;
     case 'configure': {
       const settings = parseSettings(data.settings);
       return settings ? { type: 'configure', settings } : null;
     }
     case 'giveTurn':
-      return isId(data.playerId) ? { type: 'giveTurn', playerId: data.playerId } : null;
+      return isOwnId(data.playerId) ? { type: 'giveTurn', playerId: data.playerId } : null;
     case 'setSkill':
-      return isId(data.playerId) && isSkillId(data.skill) && isFiniteNumber(data.level)
+      return isOwnId(data.playerId) && isSkillId(data.skill) && isFiniteNumber(data.level)
         ? { type: 'setSkill', playerId: data.playerId, skill: data.skill, level: data.level }
         : null;
     default:
@@ -182,21 +182,21 @@ const isRoundCount = (value: unknown): value is number =>
 const isSkillId = (value: unknown): value is SkillId => SKILL_IDS.some((skill) => skill === value);
 
 const parseStance = (data: unknown): Stance | null =>
-  isRecord(data) && isVec2(data.feet) && isFiniteNumber(data.facing) ? { feet: data.feet, facing: data.facing } : null;
+  isRecord(data) && isVec2(data.feet) && isMeasure(data.facing) ? { feet: data.feet, facing: data.facing } : null;
 
 const parseIntent = (data: unknown): ThrowIntent | null => {
   if (!isRecord(data)) return null;
   const { aim, pitch, draw, drift, whip } = data;
-  if (!isFiniteNumber(aim) || !isFiniteNumber(pitch) || !isFiniteNumber(draw) || !isFiniteNumber(drift)) return null;
-  if (whip !== undefined && !isFiniteNumber(whip)) return null;
+  if (!isMeasure(aim) || !isMeasure(pitch) || !isMeasure(draw) || !isMeasure(drift)) return null;
+  if (whip !== undefined && !isMeasure(whip)) return null;
   return { aim, pitch, draw, drift, ...(whip === undefined ? {} : { whip }) };
 };
 
 const parsePresence = (data: unknown): Presence | null => {
   if (!isRecord(data)) return null;
   const stance = parseStance(data.stance);
-  const drawOk = data.draw === null || isFiniteNumber(data.draw);
-  return stance && isFiniteNumber(data.aim) && isFiniteNumber(data.pitch) && drawOk
+  const drawOk = data.draw === null || isMeasure(data.draw);
+  return stance && isMeasure(data.aim) && isMeasure(data.pitch) && drawOk
     ? { stance, aim: data.aim, pitch: data.pitch, draw: data.draw as number | null }
     : null;
 };

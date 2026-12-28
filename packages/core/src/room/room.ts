@@ -36,7 +36,7 @@ export type Room = {
   readonly connections: readonly ConnectionId[];
   /**
    * Who runs the table: starts a new match, tunes the sandbox, hands the turn
-   * about. The first to join; when they leave, the next longest there.
+   * about. The first to join; when they leave, the next longest there, players first.
    */
   readonly host: ConnectionId | null;
 };
@@ -91,6 +91,8 @@ const toldTheTable = (room: Room, except?: ConnectionId): Outbound => ({
  * free one, or to watch if every seat is taken. The first to arrive hosts.
  * They are told where the game stands — a late joiner gets the whole state,
  * knives already lying where they fell — and everyone else sees them sit down.
+ * If the turn is with someone still away, it passes on: when everyone drops at
+ * once there is nobody to pass it to until the first of them is back.
  */
 export const joinRoom = (room: Room, connection: ConnectionId, key?: PlayerKey): RoomStep => {
   if (room.connections.includes(connection)) return { room, out: [] };
@@ -109,26 +111,27 @@ export const joinRoom = (room: Room, connection: ConnectionId, key?: PlayerKey):
     host: room.host === null || room.host === old ? connection : room.host,
   };
   const welcome: ServerMessage = { type: 'welcome', you: seat, host: next.host === connection, state: next.game, table: tableOf(next) };
-  return {
+  return passForTheAbsent({
     room: next,
     out: [
       { to: 'one', connection, message: welcome },
       ...(seat ? [{ to: 'everyone' as const, except: connection, message: { type: 'joined' as const, playerId: seat } }, toldTheTable(next, connection)] : []),
     ],
-  };
+  });
 };
 
 /**
  * Someone goes. Mid-match, a player with a key has their seat kept: their
  * ground waits, their turns are passed for them (`passForTheAbsent`), and the
  * same browser can sit straight back down. Otherwise the seat comes free. If
- * they hosted, the next longest there takes over.
+ * they hosted, the next longest there takes over — a player before anyone
+ * only watching.
  */
 export const leaveRoom = (room: Room, connection: ConnectionId): RoomStep => {
   if (!room.connections.includes(connection)) return { room, out: [] };
   const seat = seatOf(room, connection);
   const connections = room.connections.filter((other) => other !== connection);
-  const host = room.host === connection ? (connections[0] ?? null) : room.host;
+  const host = room.host === connection ? (connections.find((other) => seatOf(room, other)) ?? connections[0] ?? null) : room.host;
   const seats = Object.fromEntries(Object.entries(room.seats).filter(([seated]) => seated !== connection));
   const keys = room.phase === 'playing' ? room.keys : Object.fromEntries(Object.entries(room.keys).filter(([playerId]) => playerId !== seat));
   const next: Room = { ...room, seats, keys, connections, host };

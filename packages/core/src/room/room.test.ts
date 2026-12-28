@@ -170,6 +170,22 @@ describe('a table gathering players', () => {
     expect(back.host).toBe('b');
   });
 
+  it('plays on when everyone drops at once and only one comes back', () => {
+    const playing = start(waiting('a', 'b'), 'Red', 'Blue').room;
+    const empty = leaveRoom(leaveRoom(playing, 'b').room, 'a').room;
+    expect(currentPlayer(empty.game)).toBe('Red');
+    const back = joinRoom(empty, 'b2', 'key-b');
+    expect(currentPlayer(back.room.game)).toBe('Blue');
+    expect(back.out.map(({ message }) => message.type)).toEqual(['welcome', 'joined', 'table', 'update']);
+  });
+
+  it('hands the table to a player before someone only watching', () => {
+    const playing = start(waiting('a', 'b'), 'Red', 'Blue').room;
+    const watched = joinRoom(leaveRoom(playing, 'b').room, 'watching', 'key-w').room;
+    const back = joinRoom(watched, 'b2', 'key-b').room;
+    expect(leaveRoom(back, 'a').room.host).toBe('b2');
+  });
+
   it('gives a player back before their old line was missed the same seat, and the table with it', () => {
     const room = createRoom(four, 'waiting');
     const first = joinRoom(joinRoom(room, 'a', 'key-a').room, 'b', 'key-b').room;

@@ -71,6 +71,21 @@ describe('parseClientMessage', () => {
     for (const message of broken) expect(parseClientMessage(message)).toBeNull();
   });
 
+  it('turns away numbers so big that sums of them are not numbers', () => {
+    const thrown = (facing: number, aim: number, feet = [0, 0]) =>
+      parseClientMessage({ type: 'command', id: 1, command: { type: 'throw', playerId: 'Red', stance: { feet, facing }, intent: { aim, pitch: 0, draw: 0.5, drift: 0 } } });
+    expect(thrown(40, -3)).not.toBeNull();
+    expect(thrown(1e308, -1e308)).toBeNull();
+    expect(thrown(0, 0, [1e300, 0])).toBeNull();
+  });
+
+  it('takes nobody for a player who is only a word every object knows', () => {
+    for (const playerId of ['constructor', '__proto__', 'toString']) {
+      expect(parseClientMessage({ type: 'seatBot', id: 1, playerId, level: 'rookie' })).toBeNull();
+      expect(parseClientMessage({ type: 'command', id: 1, command: { type: 'newMatch', players: ['Red', playerId] } })).toBeNull();
+    }
+  });
+
   it('takes a circle’s size and a way to stand only when they are real ones', () => {
     const asked = (extra: object) => parseClientMessage({ type: 'command', id: 6, command: { type: 'newMatch', players: ['Red', 'Blue'], ...extra } });
     expect(asked({ radius: 7, stand: 'around' })).toMatchObject({ command: { radius: 7, stand: 'around' } });
