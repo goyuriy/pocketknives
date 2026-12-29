@@ -34,7 +34,6 @@ The Unity, Unreal and Godot tools only help if the game moves to that engine.
 | Tool | What it does | Licence | Status |
 | --- | --- | --- | --- |
 | [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Meshes, materials, Python, viewport renders, asset libraries (Poly Haven, Sketchfab, Poly Pizza), 3D generators. Community project, not Blender's own | GPL-3.0 | Checked, active |
-| [zorak1103/blender-mcp](https://github.com/zorak1103/blender-mcp) | Shader nodes, modifiers, lighting, animation keyframes | GPL-3.0 | Checked, active, very small (3 stars) |
 | [Official Blender MCP server](https://www.blender.org/lab/mcp-server/) | Blender Lab's server for scene analysis and modifier debugging | As noted | Site refused an automated check |
 | [sceneview-mcp](https://www.npmjs.com/package/sceneview-mcp) | Helps an assistant write SceneView code: 3D and AR for Android and the web | MIT | Checked, 4.14.0 |
 | [gaming-3d-mcp](https://www.npmjs.com/package/gaming-3d-mcp) | SceneView for games: character viewers, level editors, particles | Apache-2.0 | Checked, 1.0.0 |
