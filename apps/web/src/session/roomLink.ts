@@ -34,6 +34,6 @@ export const roomLinkFor = (href: string, code: string): string => {
  * seat back after a reload or a lost signal.
  */
 export const roomSocketUrl = (page: { protocol: string; hostname: string }, code: string, seats: number, key: string, server?: string): string => {
-  const origin = server?.replace(/\/+$/, '') ?? `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.hostname}:${ROOM_SERVER_PORT}`;
+  const origin = server?.replace(/\/+$/, '') || `${page.protocol === 'https:' ? 'wss:' : 'ws:'}//${page.hostname}:${ROOM_SERVER_PORT}`;
   return `${origin}/rooms/${code}?seats=${seats}&key=${encodeURIComponent(key)}`;
 };

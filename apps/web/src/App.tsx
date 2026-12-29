@@ -69,17 +69,19 @@ export const App = () => {
   }
   if (room && table?.phase === 'playing' && roomState) {
     const hosting = room.isHost();
-    const seated = table.seats.map((seat) => seat.playerId);
+    // A match can only start with players who are here; a seat kept for someone who dropped out does not count.
+    const present = table.seats.filter((seat) => seat.by !== 'away').map((seat) => seat.playerId);
+    const nextUp = nextOrder(roomState.match.players.filter((id) => present.includes(id)));
     return (
       <GameScreen
         kind="room"
         session={room}
         bots={hosting ? table.bots : NO_BOTS}
         profile={profileState}
-        onAgain={hosting && seated.length > 1 ? () => room.send({ type: 'newMatch', players: nextOrder(roomState.match.players.filter((id) => seated.includes(id))) }) : null}
+        onAgain={hosting && nextUp.length > 1 ? () => room.send({ type: 'newMatch', players: nextUp }) : null}
         onTable={hosting ? room.gather : null}
         onLeave={leave}
-        notice={connection?.kind === 'joining' ? 'Lost the room. Getting back in…' : null}
+        offline={connection?.kind === 'joining'}
       />
     );
   }

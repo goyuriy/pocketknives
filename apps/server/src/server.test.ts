@@ -1,6 +1,8 @@
+import { connect } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, homeSpot, type GameState, type ServerMessage } from '@pocketknives/core';
-import { isRoomCode, MAX_SEATS, MIN_SEATS, seatsFor } from './rooms.js';
+import { BURST } from './allowance.js';
+import { createRoomRegistry, isRoomCode, MAX_SEATS, MIN_SEATS, seatsFor } from './rooms.js';
 import { CLOSED, startRoomServer, type RoomServer } from './server.js';
 
 let server: RoomServer | null = null;
@@ -28,6 +30,20 @@ const join = async (port: number, path: string) => {
 
 const closeCode = (port: number, path: string) =>
   new Promise<number>((done) => new WebSocket(`ws://127.0.0.1:${port}${path}`).addEventListener('close', (event) => done(event.code)));
+
+/** A connection made by hand, to send what no browser would: opens `path`, then sends `frame` as it is. Settles once the server hangs up. */
+const byHand = (port: number, path: string, frame: readonly number[] = []) =>
+  new Promise<void>((done) => {
+    const line = connect(port, '127.0.0.1', () =>
+      line.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`),
+    );
+    line.once('data', () => (frame.length > 0 ? line.write(Buffer.from(frame)) : line.end()));
+    line.on('error', () => {});
+    line.on('close', () => done());
+  });
+/** The start of a frame that breaks the protocol. */
+const BAD_FRAME = [0xff, 0xff, 0, 0, 0, 0, 0, 0, 0, 0];
+const pause = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds));
 
 const throwFor = (state: GameState, playerId: string) => {
   const feet = homeSpot(state.match.board, playerId)!;
@@ -110,6 +126,53 @@ describe('the room server', () => {
     server = await startRoomServer(0, { keepEmpty: 0 });
     expect(await closeCode(server.port, '/somewhere')).toBe(CLOSED.noSuchRoom);
     expect(await closeCode(server.port, '/rooms/Not%20A%20Code')).toBe(CLOSED.noSuchRoom);
+  });
+});
+
+// Vitest fails the run on an uncaught error, which is what each of these used to be.
+describe('one bad connection', () => {
+  it('does not bring the server down, whatever address it asks for or rubbish it sends', async () => {
+    server = await startRoomServer(0, { keepEmpty: 0 });
+    await byHand(server.port, '//');
+    await byHand(server.port, '/nowhere', BAD_FRAME);
+    await byHand(server.port, '/rooms/yard', BAD_FRAME);
+    expect((await join(server.port, '/rooms/yard')).welcome.you).toBe('Red');
+  });
+
+  it('is hung up on when it floods, and the others play on', async () => {
+    server = await startRoomServer(0, { keepEmpty: 0 });
+    const red = await join(server.port, '/rooms/yard');
+    const flood = await join(server.port, '/rooms/yard');
+    const closed = new Promise<number>((done) => flood.socket.addEventListener('close', (event) => done(event.code)));
+    const left = red.next('left');
+    for (let i = 0; i < BURST * 2; i++) flood.socket.send('x');
+    expect(await closed).toBe(CLOSED.tooFast);
+    await left;
+    expect(red.heard).toContainEqual({ type: 'left', playerId: 'Blue' });
+  });
+
+  it('is told when there is no listening on a port already taken', async () => {
+    server = await startRoomServer(0);
+    await expect(startRoomServer(server.port)).rejects.toThrow(/EADDRINUSE/);
+  });
+});
+
+describe('an empty room', () => {
+  it('is kept for its whole time from when it last emptied', async () => {
+    const registry = createRoomRegistry(() => 1, 200);
+    const room = registry.open('yard', 2)!;
+    const visit = () => {
+      room.connect('a', () => {});
+      room.disconnect('a');
+      registry.tidy('yard');
+    };
+    visit();
+    await pause(130);
+    visit();
+    await pause(130);
+    expect(registry.count()).toBe(1);
+    await pause(130);
+    expect(registry.count()).toBe(0);
   });
 });
 

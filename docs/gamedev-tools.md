@@ -21,7 +21,6 @@ The game is TypeScript and Babylon.js in a browser, with models made by scripts.
 | --- | --- | --- |
 | Better models | MCP for Blender | Blender exports glTF, which Babylon.js loads |
 | Quick prop drafts | Meshy, Tripo, Hunyuan3D | They generate meshes; check the licence and triangle count before using one |
-| Shader work | ShaderEye | Handles GLSL and WGSL, the two languages Babylon.js uses |
 | Checking looks | The contact-sheet pipeline (10) | Close to what `apps/web/scripts/shots.mjs` is for |
 | Clips for sharing | Pipelines 1, 2 and 10 | Start from Blender scenes, so the game's own models can be reused |
 
@@ -34,7 +33,6 @@ The Unity, Unreal and Godot tools only help if the game moves to that engine.
 | Tool | What it does | Licence | Status |
 | --- | --- | --- | --- |
 | [MCP for Blender](https://github.com/ahujasid/mcp-for-blender) | Meshes, materials, Python, viewport renders, asset libraries (Poly Haven, Sketchfab, Poly Pizza), 3D generators. Community project, not Blender's own | GPL-3.0 | Checked, active |
-| [zorak1103/blender-mcp](https://github.com/zorak1103/blender-mcp) | Shader nodes, modifiers, lighting, animation keyframes | GPL-3.0 | Checked, active, very small (3 stars) |
 | [Official Blender MCP server](https://www.blender.org/lab/mcp-server/) | Blender Lab's server for scene analysis and modifier debugging | As noted | Site refused an automated check |
 | [sceneview-mcp](https://www.npmjs.com/package/sceneview-mcp) | Helps an assistant write SceneView code: 3D and AR for Android and the web | MIT | Checked, 4.14.0 |
 | [gaming-3d-mcp](https://www.npmjs.com/package/gaming-3d-mcp) | SceneView for games: character viewers, level editors, particles | Apache-2.0 | Checked, 1.0.0 |
@@ -43,7 +41,6 @@ The Unity, Unreal and Godot tools only help if the game moves to that engine.
 
 | Tool | What it does | Licence | Status |
 | --- | --- | --- | --- |
-| [ShaderEye](https://github.com/zajalist/shadereye) | Validates, translates (GLSL, WGSL, HLSL, SPIR-V) and renders shaders without a window, with logs and screenshots | MIT | Checked, very small (1 star), last push May 2026 |
 | [Slang](https://github.com/shader-slang/slang) | Shading language that compiles to D3D12, Vulkan, Metal, CUDA and CPU | See repository | Checked, active |
 | Project Island | Experimental hot-reloading C/C++ Vulkan renderer for GLSL, HLSL and Slang | As noted | **Not found**; needs a link |
 
