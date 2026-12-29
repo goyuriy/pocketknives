@@ -21,7 +21,6 @@ The game is TypeScript and Babylon.js in a browser, with models made by scripts.
 | --- | --- | --- |
 | Better models | MCP for Blender | Blender exports glTF, which Babylon.js loads |
 | Quick prop drafts | Meshy, Tripo, Hunyuan3D | They generate meshes; check the licence and triangle count before using one |
-| Shader work | ShaderEye | Handles GLSL and WGSL, the two languages Babylon.js uses |
 | Checking looks | The contact-sheet pipeline (10) | Close to what `apps/web/scripts/shots.mjs` is for |
 | Clips for sharing | Pipelines 1, 2 and 10 | Start from Blender scenes, so the game's own models can be reused |
 
@@ -42,7 +41,6 @@ The Unity, Unreal and Godot tools only help if the game moves to that engine.
 
 | Tool | What it does | Licence | Status |
 | --- | --- | --- | --- |
-| [ShaderEye](https://github.com/zajalist/shadereye) | Validates, translates (GLSL, WGSL, HLSL, SPIR-V) and renders shaders without a window, with logs and screenshots | MIT | Checked, very small (1 star), last push May 2026 |
 | [Slang](https://github.com/shader-slang/slang) | Shading language that compiles to D3D12, Vulkan, Metal, CUDA and CPU | See repository | Checked, active |
 | Project Island | Experimental hot-reloading C/C++ Vulkan renderer for GLSL, HLSL and Slang | As noted | **Not found**; needs a link |
 
